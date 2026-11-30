@@ -1,4 +1,4 @@
-import { timestamp, type State } from '../lib/model.js';
+import type { State } from '../lib/model.js';
 
 export type Evaluation = [State, string];
 export type HttpEvidence = (body: Buffer, headers: Headers, now: number) => Evaluation;
@@ -16,11 +16,6 @@ function object(value: unknown): Record<string, unknown> | null {
     ? value as Record<string, unknown>
     : null;
 }
-
-/** A health endpoint whose whole body is `ok`. */
-export const plainOk = (label: string): HttpEvidence => body => body.toString('utf8').trim() === 'ok'
-  ? ['operational', `${label} health response is OK`]
-  : ['degraded', `expected ${label} health response was missing`];
 
 /**
  * RiverMind Poker's `/healthz` has answered as the host's web platform contract

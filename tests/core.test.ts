@@ -13,7 +13,7 @@ import { collect, factsFromShow, unitBlocks, factsFor, evaluatePreviousRun, reco
 import { mapLimit } from '../src/collector/limit.js';
 import { evaluateMemory,evaluateCertificate,evaluateHttp,evaluateUnit,evaluateCaddy,evaluateDdns,evaluateDisk,evaluateGit,deployedNote,deployedRevision,buildProgress,httpProbe,parseFacts,evaluateBackupSize } from '../src/collector/probes.js';
 import { httpTargets, units, projects, redirectHosts, certificateHosts } from '../src/collector/inventory.js';
-import { cfromthegroundupHealth, contractHealth, plainOk, rivermindHealth, siteHealth } from '../src/collector/http-evidence.js';
+import { cfromthegroundupHealth, contractHealth, rivermindHealth, siteHealth } from '../src/collector/http-evidence.js';
 import { properties } from '../src/lib/catalog.js';
 import { indexHistory, track, percent, sites, segments, anchor, buildNext, categories, attentionLimit } from '../src/lib/view.js';
 import { estDay, addDays, type DailyCount } from '../src/lib/model.js';
@@ -278,13 +278,11 @@ test('every redirect host belongs to a probed site and every certificate check t
  for (const host of hosts) assert.ok(catalogued.has('certificate-' + host), `certificate-${host} is on no site card`);
 });
 
-test('new site health evidence: database-aware health JSON and plain ok bodies', () => {
+test('new site health evidence: database-aware health JSON', () => {
  const json = (v: unknown) => Buffer.from(JSON.stringify(v));
  assert.equal(cfromthegroundupHealth(json({status:'ok',database:'ok'}), new Headers(), now)[0], 'operational');
  assert.match(cfromthegroundupHealth(json({status:'ok',database:'down'}), new Headers(), now)[1], /database/);
  assert.equal(cfromthegroundupHealth(Buffer.from('<html>'), new Headers(), now)[0], 'degraded');
- assert.equal(plainOk('web')(Buffer.from('ok\n'), new Headers(), now)[0], 'operational');
- assert.equal(plainOk('web')(Buffer.from('nope'), new Headers(), now)[0], 'degraded');
 });
 
 test('git: the working checkout and the deployed release are reported separately', async () => {

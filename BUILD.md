@@ -1224,10 +1224,14 @@ emergency, but it runs every five minutes once Phase 2 is live.
 Behavior does not change in this step. Each item is its own commit so that a
 formatting diff never hides a logic change.
 
-- [ ] `noUnusedLocals` and `noUnusedParameters` in `tsconfig.json` and
+- [x] `noUnusedLocals` and `noUnusedParameters` in `tsconfig.json` and
   `tsconfig.cli.json`, with what they find removed: at least the unused
   `timestamp` import in `src/collector/http-evidence.ts`, and `plainOk`,
   which only its own test still uses.
+  Evidence (2026-11-30): both flags on in both configurations; the only
+  finding was that import. `plainOk` and its two assertions are gone.
+  `pnpm run check` (svelte-check and the CLI `tsc`) reports 0 errors and 0
+  warnings; the suite passes.
 - [ ] The dense modules (`src/collector/probes.ts`, `writer.ts`, `cli.ts`,
   `alerts.ts` and `src/lib/model.ts`) are laid out like the newer ones
   (`view.ts`, `web.ts`, `http-evidence.ts`): one statement per line, named
