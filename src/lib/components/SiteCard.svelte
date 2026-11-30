@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PropertyView } from '../view.js';
+  import { repoId, type PropertyView } from '../view.js';
   import HistoryBar from './HistoryBar.svelte';
   import ServiceName from './ServiceName.svelte';
   import StateBadge from './StateBadge.svelte';
@@ -22,8 +22,8 @@
   <HistoryBar track={site.track} label={site.name} />
   {#if site.checks.length || site.projects.length}
     <ul class="chip-list" aria-label="{site.name} checks">
-      {#each site.checks as c}<li class="chip" title={c.reason}><span class="dot dot-{c.state}" aria-hidden="true"></span>{c.name}<span class="sr-only">: {c.state}, {c.reason}</span></li>{/each}
-      {#each site.projects as p}<li class="chip chip-repo" title={p.reason}><span class="dot dot-{p.state}" aria-hidden="true"></span>repo {p.target.repo_name}<span class="sr-only">: {p.state}, {p.reason}</span></li>{/each}
+      {#each site.checks as c}<li><a class="chip" href={c.href} title={c.reason}><span class="dot dot-{c.state}" aria-hidden="true"></span>{c.name}<span class="sr-only">: {c.state}, {c.reason}</span></a></li>{/each}
+      {#each site.projects as p}<li><a class="chip chip-repo" href="/projects#{repoId(p.target.id)}" title={p.reason}><span class="dot dot-{p.state}" aria-hidden="true"></span>repo {p.target.repo_name}<span class="sr-only">: {p.state}, {p.reason}</span></a></li>{/each}
     </ul>
   {/if}
 </article>

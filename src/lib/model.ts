@@ -9,6 +9,8 @@ export interface Project { target: { id: string; name: string; repo_name: string
 export interface Snapshot { overall_state: State; checked_at: string; summary: Record<State, number>; services: Service[]; projects: Project[] }
 export interface Incident { title: string; affected_targets: string[]; state: string; started_at: string; resolved_at: string | null; public_notes: string }
 export interface Maintenance { title: string; affected_targets: string[]; state: string; starts_at: string; ends_at: string; public_notes: string }
+/** One incident or maintenance window for the Atom feed: what /incidents shows, plus its row ID and last update. */
+export interface FeedEntry { kind: 'incident' | 'maintenance'; id: string; title: string; state: string; affected_targets: string[]; starts_at: string; ends_at: string | null; public_notes: string; updated_at: string }
 export interface Deployment { service_id: string | null; repo_name: string | null; commit_sha: string | null; environment: string; deployed_at: string; public_summary: string }
 export function snapshot(services: Service[] = [], projects: Project[] = [], at = new Date().toISOString()): Snapshot {
   services = services.map(s=>({...s,check:{...s.check,checked_at:timestamp(s.check.checked_at)}})).sort((a,b) => a.target.name < b.target.name ? -1 : a.target.name > b.target.name ? 1 : 0);

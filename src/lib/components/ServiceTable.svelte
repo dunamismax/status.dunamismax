@@ -1,6 +1,6 @@
 <script lang="ts">
   import { displayTime, type Service } from '../model.js';
-  import { latency } from '../view.js';
+  import { checkId, latency } from '../view.js';
   import ServiceName from './ServiceName.svelte';
   import StateBadge from './StateBadge.svelte';
   let { services, uptime = null, showGroup = true }: { services: Service[]; uptime?: Record<string, string> | null; showGroup?: boolean } = $props();
@@ -11,7 +11,7 @@
     <thead><tr>{#each ['Service', 'State', ...(uptime ? ['90 days'] : []), 'Latency', 'Last checked', 'Reason'] as h}<th scope="col">{h}</th>{/each}</tr></thead>
     <tbody>
       {#each services as s}
-        <tr class="row-{s.check.state}">
+        <tr class="row-{s.check.state}" id={checkId(s.target.id)}>
           <th scope="row"><ServiceName name={s.target.name} url={s.target.public_url} />{#if showGroup}<span>{s.target.group}</span>{/if}</th>
           <td><StateBadge state={s.check.state} /></td>
           {#if uptime}<td class="numeric">{uptime[s.target.id] ?? 'No data'}</td>{/if}

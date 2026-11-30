@@ -13,6 +13,7 @@ missing or old evidence as unknown or stale, and never invents uptime.
 | --- | --- |
 | **Live site** | [status.dunamismax.com](https://status.dunamismax.com) |
 | **JSON** | [`/api/status.json`](https://status.dunamismax.com/api/status.json) · [`/api/incidents.json`](https://status.dunamismax.com/api/incidents.json) |
+| **Feed** | [`/incidents.atom`](https://status.dunamismax.com/incidents.atom) |
 | **Progress** | [BUILD.md](BUILD.md) (start with **Now**) |
 | **Source** | [GitHub](https://github.com/dunamismax/status.dunamismax) · [Codeberg](https://codeberg.org/dunamismax/status.dunamismax) |
 
@@ -69,7 +70,7 @@ systemd timer (5 min) ──▶ TypeScript collector ──▶ bounded probes
 
 | Route | Contract |
 | --- | --- |
-| `/` | Public HTTP availability, backup and maintenance health, infrastructure, what needs attention, every site and app with its related checks and a 90-day daily history bar, and a 90-day bar per check category |
+| `/` | Public HTTP availability, backup and maintenance health, infrastructure, open incidents and current or upcoming maintenance, what needs attention, every site and app with its related checks and a 90-day daily history bar, and a 90-day bar per check category |
 | `/services` | Every service check by category, with its evidence timestamp, the category's 90-day bar and each check's 90-day operational share |
 | `/projects` | Each working checkout's branch, upstream, ahead/behind, dirty state and commit age, the release its site has deployed, and BUILD.md progress |
 | `/incidents` | Incidents and recent or upcoming maintenance |
@@ -79,6 +80,7 @@ systemd timer (5 min) ──▶ TypeScript collector ──▶ bounded probes
 | `/readyz` | Status, dependencies and database fields; database dependency names are `postgresql-*` |
 | `/api/status.json` | `overall_state`, `checked_at`, `summary`, `services`, `projects`. `overall_state` rolls up all services and projects |
 | `/api/incidents.json` | Latest 25 incidents and 25 maintenance windows; maintenance that ended within 30 days |
+| `/incidents.atom` | The same incidents and maintenance windows as an Atom 1.0 feed (`application/atom+xml`): stable `tag:` entry IDs from each row, UTC times, the newest update first; a redacted 503 when they cannot be read |
 | `/_app/immutable/assets/*.css` | The content-hashed stylesheet, `public,max-age=31536000,immutable` |
 | `/icon.svg`, `/robots.txt` | Static files with their own Caddy cache policies |
 

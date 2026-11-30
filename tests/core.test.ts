@@ -15,6 +15,8 @@ import { evaluateMemory,evaluateCertificate,evaluateHttp,evaluateUnit,evaluateCa
 import { httpTargets, units, projects, redirectHosts, certificateHosts } from '../src/collector/inventory.js';
 import { cfromthegroundupHealth, contractHealth, rivermindHealth, siteHealth } from '../src/collector/http-evidence.js';
 import { properties } from '../src/lib/catalog.js';
+import { atom, xml } from '../src/lib/feed.js';
+import type { FeedEntry, Incident, Maintenance } from '../src/lib/model.js';
 import { indexHistory, track, percent, sites, segments, anchor, buildNext, categories, attentionLimit } from '../src/lib/view.js';
 import { estDay, addDays, type DailyCount } from '../src/lib/model.js';
 import { alerts, notify, heartbeat, testAlert, discordPayload } from '../src/collector/alerts.js';
@@ -24,7 +26,7 @@ import { createServer } from 'node:http';
 const now=Date.parse('2026-10-22T10:00:00Z');
 import { service, project } from './fixtures.js';
 const stored=snapshot([service()]);
-const source:Source={latest:async()=>stored,ping:async()=>{},incidents:async()=>[],maintenance:async()=>[],deployments:async()=>[],history:async()=>[]};
+const source:Source={latest:async()=>stored,ping:async()=>{},incidents:async()=>[],maintenance:async()=>[],feed:async()=>[],deployments:async()=>[],history:async()=>[]};
 const c=config({});
 const request=(path:string,options:RequestInit={})=>new Request('https://status.test'+path,options);
 test('legacy Rust snapshot canonical public shape',async()=>{const fixture=JSON.parse(await readFile('tests/fixtures/rust-status.json','utf8')) as Snapshot;const canonicalSnapshot=snapshot(fixture.services,fixture.projects,fixture.checked_at);const r=await handle(request('/api/status.json'),{...source,latest:async()=>canonicalSnapshot},c,now);assert.deepEqual(await r.json(),JSON.parse(await readFile('tests/fixtures/legacy-api-status.json','utf8')));assert.equal(Object.keys(canonicalSnapshot).join(','),'overall_state,checked_at,summary,services,projects');});
@@ -40,7 +42,7 @@ test('alert keys, critical ordering and maintenance silence',()=>{const a=alerts
 test('deployment CLI validates flags, timestamps, UTF8, legacy env fallback',()=>{assert.equal(deployment([],{STATUS_DEPLOYMENT_SERVICE_ID:'test'}).public_summary,'test deployed to production');assert.equal(deployment(['--summary','é'.repeat(500)]).public_summary.length,500);assert.throws(()=>deployment(['--summary','bad\nline']));assert.throws(()=>deployment(['--commit-sha','bad']));assert.throws(()=>deployment(['--unknown','x']));});
 test('history fingerprints preserve microseconds, IDs, JSON types and Unicode',()=>{assert.equal(canonical(normalize({id:10,checked_at:'2026-01-01 00:00:00.123456',snapshot:{b:'é',a:[true,null,1]}})),canonical(normalize({snapshot:{a:[true,null,1],b:'é'},checked_at:'2026-01-01T00:00:00.123456Z',id:'10'})));});
 
-test('public import graph has no probe, repository or subprocess access',async()=>{const routes=(await readdir('src/routes',{recursive:true})).filter(f=>/\.(?:ts|svelte)$/.test(f)).map(f=>'src/routes/'+f);const components=(await readdir('src/lib/components')).map(f=>'src/lib/components/'+f);assert.ok(routes.length>=15);for(const path of ['src/hooks.server.ts','src/lib/web.ts','src/lib/view.ts','src/lib/source.ts','src/lib/config.ts','src/lib/model.ts','src/lib/db.ts','src/db/schema.ts',...routes,...components])assert.doesNotMatch(await readFile(path,'utf8'),/node:child_process|from ['"]node:fs|collector\/|db\/(?:migrate|catalog)|fetch\s*\(/);});
+test('public import graph has no probe, repository or subprocess access',async()=>{const routes=(await readdir('src/routes',{recursive:true})).filter(f=>/\.(?:ts|svelte)$/.test(f)).map(f=>'src/routes/'+f);const components=(await readdir('src/lib/components')).map(f=>'src/lib/components/'+f);assert.ok(routes.length>=15);for(const path of ['src/hooks.server.ts','src/lib/web.ts','src/lib/view.ts','src/lib/feed.ts','src/lib/source.ts','src/lib/config.ts','src/lib/model.ts','src/lib/db.ts','src/db/schema.ts',...routes,...components])assert.doesNotMatch(await readFile(path,'utf8'),/node:child_process|from ['"]node:fs|collector\/|db\/(?:migrate|catalog)|fetch\s*\(/);});
 
 test('pages ship no browser JavaScript, inline styles or hydration markers',async()=>{const client=await readdir('dist/client',{recursive:true});assert.deepEqual(client.filter(f=>/\.m?js$/.test(f)),[]);for(const path of ['/','/services','/projects','/incidents','/deployments','/nope']){const text=await (await handle(request(path),source,c,now)).text();assert.doesNotMatch(text,/<script|<style|style=|<!--|modulepreload/);assert.match(text,/<link href="\/_app\/immutable\/assets\/[^"]+\.css" rel="stylesheet">/);}const r=await handle(request('/services'),source,c,now);assert.equal(r.headers.get('content-type'),'text/html; charset=utf-8');assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-sveltekit-page'),null);assert.match(await r.text(),/<a class="nav-link active" href="\/services" aria-current="page">Services<\/a>/);});
 
@@ -672,4 +674,116 @@ test('.env.example names every setting config() reads', async () => {
  const settings = new Set(source.match(/STATUS_[A-Z_]+/g));
  assert.ok(settings.size >= 11);
  for (const name of settings) assert.match(example, new RegExp('^#? ?' + name + '=', 'm'), `${name} is missing from .env.example`);
+});
+
+test('the overview announces open incidents and current or upcoming maintenance, and survives their failure', async () => {
+ const at = (ms: number) => new Date(now + ms).toISOString();
+ const day = 86400000;
+ const incident = (title: string, state: string): Incident => ({title, state, affected_targets: ['dunamismax-com'], started_at: at(-3600000), resolved_at: state === 'resolved' ? at(-60000) : null, public_notes: ''});
+ const window = (title: string, state: string, start: number, end: number): Maintenance => ({title, state, affected_targets: [], starts_at: at(start), ends_at: at(end), public_notes: ''});
+ const incidents = [incident('Open & <investigating>', 'investigating'), incident('Watching', 'monitoring'), incident('Fixed', 'resolved')];
+ const maintenance = [
+  window('Now running', 'in_progress', -3600000, 3600000),
+  window('Soon', 'scheduled', 2 * day, 2 * day + 3600000),
+  window('Started but still scheduled', 'scheduled', -60000, 3600000),
+  window('Next month', 'scheduled', 10 * day, 10 * day + 3600000),
+  window('Already over', 'scheduled', -2 * day, -day),
+  window('Done', 'complete', -3600000, -60000),
+  window('Dropped', 'canceled', day, day + 3600000),
+ ];
+ const html = await (await handle(request('/'), {...source, incidents: async () => incidents, maintenance: async () => maintenance}, c, now)).text();
+ for (const shown of ['Open &amp; &lt;investigating>', 'Watching', 'Now running', 'Soon', 'Started but still scheduled']) assert.match(html, new RegExp(`<strong>${shown}</strong>`));
+ for (const hidden of ['Fixed', 'Next month', 'Already over', 'Done', 'Dropped']) assert.doesNotMatch(html, new RegExp(`<strong>${hidden}</strong>`));
+ assert.match(html, /Incident · investigating/);
+ assert.match(html, /Maintenance · in progress/);
+ assert.ok(html.indexOf('notice-panel') < html.indexOf('attention-panel'), 'notices come before the attention panel');
+ // None to show: no panel. A failed read: the overview still renders and says so.
+ const quiet = await (await handle(request('/'), source, c, now)).text();
+ assert.doesNotMatch(quiet, /notice-panel|notices-missing/);
+ const broken = await handle(request('/'), {...source, incidents: async () => { throw new Error('secret'); }}, c, now);
+ assert.equal(broken.status, 200);
+ const text = await broken.text();
+ assert.match(text, /Incident and maintenance records are unavailable right now/);
+ assert.doesNotMatch(text, /secret/);
+});
+
+test('every id on a page is unique and every chip on a site card links to a row or card that exists', async () => {
+ const ids = new Set(properties.flatMap(p => [p.primary, ...p.checks]));
+ const everything = snapshot([...ids].map(id => {
+  const v = service('operational', id);
+  v.target.group = httpTargets.some(t => t.id === id) ? 'Public websites' : 'Tests';
+  return v;
+ }), properties.flatMap(p => p.projects).map(id => project('operational', id)));
+ const provider = {...source, latest: async () => everything};
+ const page = async (path: string) => (await handle(request(path), provider, c, now)).text();
+ const pages: Record<string, string> = {'/': await page('/'), '/services': await page('/services'), '/projects': await page('/projects')};
+ const idsOn: Record<string, string[]> = {};
+ for (const [path, html] of Object.entries(pages)) {
+  idsOn[path] = [...html.matchAll(/ id="([^"]+)"/g)].map(m => m[1]!);
+  assert.equal(new Set(idsOn[path]).size, idsOn[path].length, `${path} repeats an id`);
+ }
+ const links = [...pages['/']!.matchAll(/<a class="chip[^"]*" href="([^"#]+)#([^"]+)"/g)].map(m => [m[1]!, m[2]!] as const);
+ assert.ok(links.length >= ids.size - properties.length, 'every catalogued check and repository has a chip link');
+ for (const [path, fragment] of links) assert.ok(idsOn[path]?.includes(fragment), `${path}#${fragment} does not resolve`);
+ // The reason is in the link text for screen readers, and the row it links to shows it to everyone.
+ assert.match(pages['/']!, /<a class="chip" href="\/services#check-[^"]+" title="public safe reason">.*<span class="sr-only">: operational, public safe reason<\/span><\/a>/);
+});
+
+test('history below 100% lists its days as text under the bar', async () => {
+ const today = estDay(now);
+ const rows = [
+  {day: today, target_id: 'dunamismax-com', state: 'operational' as const, samples: 280},
+  {day: today, target_id: 'dunamismax-com', state: 'degraded' as const, samples: 8},
+  {day: addDays(today, -3), target_id: 'dunamismax-com', state: 'down' as const, samples: 2},
+  {day: addDays(today, -3), target_id: 'dunamismax-com', state: 'operational' as const, samples: 286},
+  {day: today, target_id: 'status-dunamismax-com', state: 'operational' as const, samples: 288},
+ ];
+ const site = service('operational', 'dunamismax-com');
+ site.target.group = 'Public websites';
+ const clean = service('operational', 'status-dunamismax-com');
+ clean.target.group = 'Public websites';
+ const html = await (await handle(request('/'), {...source, latest: async () => snapshot([site, clean]), history: async () => rows}, c, now)).text();
+ const card = (id: string) => html.slice(html.indexOf(`id="${id}"`), html.indexOf('</article>', html.indexOf(`id="${id}"`)));
+ const flagged = card('dunamismax-com');
+ assert.match(flagged, /<details class="history-details"><summary>2 days not fully operational<\/summary>/);
+ const listed = [...flagged.matchAll(/<li><span class="dot dot-(\w+)" aria-hidden="true"><\/span>([^<]+)<\/li>/g)].map(m => [m[1], m[2]]);
+ assert.deepEqual(listed.map(([state]) => state), ['degraded', 'down']);
+ assert.match(listed[0]![1]!, /: 280 of 288 checks operational \(8 degraded\)$/);
+ assert.match(flagged, /<ol class="history-days" aria-hidden="true">/);
+ assert.doesNotMatch(card('status-dunamismax-com'), /history-details/);
+});
+
+test('incidents.atom: stable IDs, UTC times, escaped text, the method gate and a redacted 503', async () => {
+ const entries: FeedEntry[] = [
+  {kind: 'incident', id: '9007199254740993', title: 'Ünïcode <b>&</b> "quoted"', state: 'investigating', affected_targets: ['a', 'b'], starts_at: '2026-11-29T10:00:00.123456Z', ends_at: null, public_notes: 'line 1\nline 2\u0001', updated_at: '2026-11-29T11:00:00Z'},
+  {kind: 'maintenance', id: '4', title: 'Window', state: 'in_progress', affected_targets: [], starts_at: '2026-11-30T01:00:00Z', ends_at: '2026-11-30T02:00:00Z', public_notes: '', updated_at: '2026-11-30T00:30:00Z'},
+ ];
+ const r = await handle(request('/incidents.atom'), {...source, feed: async () => entries}, c, now);
+ assert.equal(r.status, 200);
+ assert.equal(r.headers.get('content-type'), 'application/atom+xml; charset=utf-8');
+ assert.equal(r.headers.get('cache-control'), 'no-store');
+ const body = await r.text();
+ assert.equal(body, atom(entries, 'https://status.test', now));
+ assert.match(body, /^<\?xml version="1.0" encoding="utf-8"\?>\n<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
+ assert.match(body, /<updated>2026-11-30T00:30:00Z<\/updated>\n  <author>/);
+ assert.match(body, /<id>tag:status.dunamismax.com,2026:incident\/9007199254740993<\/id>/);
+ assert.match(body, /<id>tag:status.dunamismax.com,2026:maintenance\/4<\/id>/);
+ assert.match(body, /<title>Incident: Ünïcode &lt;b&gt;&amp;&lt;\/b&gt; &quot;quoted&quot;<\/title>/);
+ assert.match(body, /<published>2026-11-29T10:00:00.123456Z<\/published>/);
+ assert.match(body, /Incident: investigating. Affected: a, b.\nStarted 2026-11-29 05:00:00 EST; not resolved.\n\nline 1\nline 2<\/content>/);
+ assert.match(body, /Maintenance: in progress. Affected: none listed.\nFrom 2026-11-29 20:00:00 EST to 2026-11-29 21:00:00 EST.<\/content>/);
+ assert.ok(body.indexOf('maintenance/4') < body.indexOf('incident/9007199254740993'), 'newest update first');
+ assert.doesNotMatch(body, /\u0001/);
+ assert.equal(xml(`<&>"'`), '&lt;&amp;&gt;&quot;&apos;');
+ const empty = await (await handle(request('/incidents.atom'), source, c, now)).text();
+ assert.match(empty, new RegExp(`<updated>${new Date(now).toISOString()}</updated>`));
+ assert.doesNotMatch(empty, /<entry>/);
+ assert.equal(await (await handle(request('/incidents.atom', {method: 'HEAD'}), source, c, now)).text(), '');
+ const post = await handle(request('/incidents.atom', {method: 'POST'}), source, c, now);
+ assert.equal(post.status, 405);
+ assert.equal(post.headers.get('allow'), 'GET, HEAD');
+ const failed = await handle(request('/incidents.atom'), {...source, feed: async () => { throw new Error('/private password=SECRET'); }}, c, now);
+ assert.equal(failed.status, 503);
+ assert.equal(failed.headers.get('retry-after'), '60');
+ assert.equal(await failed.text(), 'status data unavailable\n');
 });

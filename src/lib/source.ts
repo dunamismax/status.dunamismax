@@ -3,8 +3,8 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { and, desc, gte, lt, sql } from 'drizzle-orm';
 // Only the four web-readable models; grants, not this import list, enforce it.
 import { rollups, incidents, maintenanceWindows, deploymentEvents } from '../db/schema.js';
-import { addDays, estDay, estDayStart, snapshot, states, timestamp, type DailyCount, type Snapshot, type Incident, type Maintenance, type Deployment, type State } from './model.js';
-export interface Source { latest(): Promise<Snapshot | null>; ping(): Promise<void>; incidents(): Promise<Incident[]>; maintenance(): Promise<Maintenance[]>; deployments(): Promise<Deployment[]>; history(days: number, now: number): Promise<DailyCount[]> }
+import { addDays, estDay, estDayStart, snapshot, states, timestamp, type DailyCount, type FeedEntry, type Snapshot, type Incident, type Maintenance, type Deployment, type State } from './model.js';
+export interface Source { latest(): Promise<Snapshot | null>; ping(): Promise<void>; incidents(): Promise<Incident[]>; maintenance(): Promise<Maintenance[]>; feed(): Promise<FeedEntry[]>; deployments(): Promise<Deployment[]>; history(days: number, now: number): Promise<DailyCount[]> }
 /**
  * One cached value: concurrent callers with the same key share a single load
  * while it is in flight, and its result is kept until the key changes. A
@@ -92,6 +92,16 @@ export class PostgresSource implements Source {
     const t = maintenanceWindows;
     const rows = await this.db.select({ title: t.title, affected_targets: t.affected_targets, state: t.state, starts_at: t.starts_at, ends_at: t.ends_at, public_notes: t.public_notes }).from(t).where(gte(t.ends_at, sql`now()-interval '30 days'`)).orderBy(desc(t.starts_at), desc(t.id)).limit(25);
     return rows.map(r=>({...r,starts_at:timestamp(r.starts_at),ends_at:timestamp(r.ends_at)}));
+  }
+  /** The same rows as incidents() and maintenance(), with their IDs and last update, for the Atom feed. */
+  async feed(): Promise<FeedEntry[]> {
+    const i = incidents, m = maintenanceWindows;
+    const [open, windows] = await Promise.all([
+      this.db.select({ id: sql<string>`${i.id}::text`, title: i.title, affected_targets: i.affected_targets, state: i.state, starts_at: i.started_at, ends_at: i.resolved_at, public_notes: i.public_notes, updated_at: i.updated_at }).from(i).orderBy(desc(i.started_at), desc(i.id)).limit(25),
+      this.db.select({ id: sql<string>`${m.id}::text`, title: m.title, affected_targets: m.affected_targets, state: m.state, starts_at: m.starts_at, ends_at: m.ends_at, public_notes: m.public_notes, updated_at: m.updated_at }).from(m).where(gte(m.ends_at, sql`now()-interval '30 days'`)).orderBy(desc(m.starts_at), desc(m.id)).limit(25),
+    ]);
+    const entry = (kind: FeedEntry['kind']) => (r: (typeof open)[number]): FeedEntry => ({ kind, ...r, starts_at: timestamp(r.starts_at), ends_at: r.ends_at ? timestamp(r.ends_at) : null, updated_at: timestamp(r.updated_at) });
+    return [...open.map(entry('incident')), ...windows.map(entry('maintenance'))];
   }
   async deployments(): Promise<Deployment[]> {
     const t = deploymentEvents;

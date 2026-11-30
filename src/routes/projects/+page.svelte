@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { buildNext, projectFacts, segments } from '#lib/view.js';
+  import { buildNext, projectFacts, repoId, segments } from '#lib/view.js';
   import ServiceName from '#lib/components/ServiceName.svelte';
   import StateBadge from '#lib/components/StateBadge.svelte';
   import type { PageProps } from './$types';
@@ -12,7 +12,7 @@
   </div>
   <div class="project-grid">
     {#each data.projects as p}
-      <article class="project-card is-{p.state}">
+      <article class="project-card is-{p.state}" id={repoId(p.target.id)}>
         <div class="project-card-header"><h2><ServiceName name={p.target.name} url={p.target.public_url} /></h2><StateBadge state={p.state} /></div>
         <p>{p.reason}</p>
         {#if p.build}

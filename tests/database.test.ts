@@ -70,6 +70,8 @@ test('isolated PostgreSQL: schema, privileges, transactions, history, alert supp
   const directory=await mkdtemp('/tmp/status-history-test.');
   try { for(const table of tables){const {rows}=await admin.query('SELECT * FROM app.'+table+' ORDER BY id');await writeFile(directory+'/'+table+'.jsonl',rows.map(row=>JSON.stringify(Object.fromEntries(Object.entries(row).map(([k,v])=>[k,v instanceof Date?v.toISOString().replace('T',' ').replace('Z',''):typeof v==='string'&&k.endsWith('_at')?v.replace('T',' ').replace('Z',''):v])))).join('\n')+(rows.length?'\n':''));}
     const owner=await admin.connect();try{await assert.rejects(importHistory(owner,directory,false));const counts=await importHistory(owner,directory,true);assert.equal(counts.incidents?.count,1);assert.equal(counts.maintenance_windows?.count,1);assert.equal((await read.incidents())[0]?.public_notes,'line 1\nline 2');}finally{owner.release();}
+    // The feed reads the same rows with their IDs and last update.
+    const feed=await read.feed();assert.deepEqual(feed.map(e=>[e.kind,e.title]),[['incident','Incident é'],['maintenance','Window']]);assert.match(feed[0]!.id,/^\d+$/);assert.match(feed[0]!.updated_at,/Z$/);assert.equal(feed[0]!.ends_at,null);
   } finally{await rm(directory,{recursive:true,force:true});}
   await migration.query(await readFile('database/schema.sql','utf8')); // idempotent migration
  }finally{db.release();await writer.end();await web.end();await migration.end();await admin.end();}

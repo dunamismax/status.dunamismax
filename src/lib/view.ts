@@ -1,6 +1,6 @@
 // Presentation helpers shared by the Svelte pages. Pure functions only: no
 // database, configuration, collector or Node APIs, so components may import it.
-import { addDays, displayTime, states, worst, type BuildProgress, type DailyCount, type Freshness, type Project, type Service, type Snapshot, type State } from './model.js';
+import { addDays, displayTime, states, worst, type BuildProgress, type DailyCount, type Freshness, type Incident, type Maintenance, type Project, type Service, type Snapshot, type State } from './model.js';
 import { properties } from './catalog.js';
 
 export const siteTitle = 'Dunamis Status';
@@ -77,13 +77,36 @@ export function categories(s: Snapshot, h: History | null = null): Group[] {
 /** A URL fragment for a group name, e.g. "Network & access" → "network-access". */
 export const anchor = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+// ---- Incidents and maintenance on the overview ----------------------------
+
+/** Scheduled maintenance shows on the overview from this many days before it starts. */
+export const maintenanceAheadDays = 7;
+export interface Notices { incidents: Incident[]; maintenance: Maintenance[] }
+
+/**
+ * What the overview announces: every incident that is not resolved, maintenance
+ * in progress, and scheduled maintenance that has not ended and starts within
+ * `maintenanceAheadDays`. Complete and canceled windows never show.
+ */
+export function notices(incidents: Incident[], maintenance: Maintenance[], now: number): Notices {
+  const ahead = now + maintenanceAheadDays * 86400000;
+  const upcoming = (m: Maintenance) => m.state === 'scheduled' && Date.parse(m.ends_at) > now && Date.parse(m.starts_at) <= ahead;
+  return {
+    incidents: incidents.filter(i => i.state !== 'resolved'),
+    maintenance: maintenance.filter(m => m.state === 'in_progress' || upcoming(m)),
+  };
+}
+
+/** A database state word as people read it: `in_progress` → "in progress". */
+export const stateWords = (state: string): string => state.replace(/_/g, ' ');
+
 // ---- Daily history bars ---------------------------------------------------
 
 export const historyDays = 90;
 export type DayState = State | 'none';
 export interface Day { state: DayState; label: string }
-/** A run of daily cells, oldest first, with the share of recorded checks that were operational. */
-export interface Track { days: Day[]; uptime: string; summary: string }
+/** A run of daily cells, oldest first, with the share of recorded checks that were operational. `flagged`: the recorded days that were not fully operational, newest first. */
+export interface Track { days: Day[]; uptime: string; summary: string; flagged: Day[] }
 type Counts = Record<State, number>;
 /** Daily counts indexed by target and then day, plus the current EST day. */
 export interface History { today: string; days: number; byTarget: Map<string, Map<string, Counts>> }
@@ -122,12 +145,17 @@ export function track(h: History, ids: string[]): Track {
   }
   const uptime = total ? percent(operational / total) : 'No data';
   const span = recorded === h.days ? `the last ${h.days} days` : `${recorded} recorded ${recorded === 1 ? 'day' : 'days'}`;
-  return { days, uptime, summary: total ? `${uptime} of checks operational over ${span}` : `No checks recorded in the last ${h.days} days` };
+  const flagged = days.filter(d => d.state !== 'operational' && d.state !== 'none').reverse();
+  return { days, uptime, summary: total ? `${uptime} of checks operational over ${span}` : `No checks recorded in the last ${h.days} days`, flagged };
 }
 
 // ---- Sites and apps ------------------------------------------------------------
 
-export interface Chip { name: string; state: State; reason: string }
+export interface Chip { name: string; state: State; reason: string; href: string }
+
+/** Element IDs for a check's row on /services and a repository's card on /projects. Prefixed, so they never collide with category anchors. */
+export const checkId = (id: string): string => 'check-' + id;
+export const repoId = (id: string): string => 'repo-' + id;
 export interface PropertyView {
   id: string; name: string; url: string | null; summary: string; state: State;
   primary: Service | null; checks: Chip[]; projects: Project[]; track: Track | null;
@@ -144,7 +172,7 @@ export function sites(s: Snapshot, h: History | null = null): PropertyView[] {
       id: p.id, name: p.name, url: p.url, summary: p.summary,
       state: worst(present.map(v => v.check.state)),
       primary,
-      checks: related.map(v => ({ name: v.target.name, state: v.check.state, reason: v.check.reason })),
+      checks: related.map(v => ({ name: v.target.name, state: v.check.state, reason: v.check.reason, href: '/services#' + checkId(v.target.id) })),
       projects: s.projects.filter(v => p.projects.includes(v.target.id)),
       track: h && track(h, [p.primary])
     };

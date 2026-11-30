@@ -1284,30 +1284,66 @@ formatting diff never hides a logic change.
 All of this is server-rendered HTML and CSS: no script, no new grant, nothing
 outside the four models the web role already reads.
 
-- [ ] The overview shows open incidents and maintenance that is in progress or
+- [x] The overview shows open incidents and maintenance that is in progress or
   scheduled, above the attention panel, linking to `/incidents`. With none,
   nothing is shown. Like history, this read is supplementary: if it fails the
   overview still renders. State exactly which rows count (incident states
   other than `resolved`; maintenance `in_progress`, or `scheduled` and
   starting within a stated number of days) and test each case on the built
   server.
-- [ ] Chips on the site cards are links. Each service row on `/services` and
+  Evidence (2026-11-30): `notices()` in `src/lib/view.ts` keeps incidents in
+  any state but `resolved`, maintenance `in_progress`, and `scheduled`
+  maintenance that has not ended and starts within
+  `maintenanceAheadDays` (7). The overview reads them beside history
+  (`records()` in `web.ts`, both supplementary); the panel sits above the
+  attention panel and links to `/incidents`. Built-server test: five rows
+  shown (two open incidents, in progress, scheduled in two days, scheduled
+  and already started) and five hidden (resolved, scheduled in ten days,
+  scheduled but ended, complete, canceled); no panel with none; a failed
+  read still renders the overview with "Incident and maintenance records
+  are unavailable right now" and no error text.
+- [x] Chips on the site cards are links. Each service row on `/services` and
   each card on `/projects` gets an `id` from its target ID, and a chip links
   to that row or card. A test asserts that every `id` on a page is unique
   (target IDs must not collide with the category anchors) and that every chip
   link resolves. The reason stays available to touch and keyboard users, not
   only in a `title` tooltip.
-- [ ] History that can be read without a mouse. Where a 90-day track is below
+  Evidence: rows get `check-<target ID>` and cards `repo-<target ID>` (the
+  prefix keeps them apart from category anchors); each chip is a link to
+  `/services#check-…` or `/projects#repo-…`, keeps its reason in link text
+  for screen readers, and lands on a row or card that shows the reason to
+  everyone, outlined by `:target` and clear of the header. Built-server
+  test with every catalogued check and repository: no repeated `id` on `/`,
+  `/services` or `/projects`, and every chip link resolves.
+- [x] History that can be read without a mouse. Where a 90-day track is below
   100%, a `<details>` element under the bar lists the days that were not
   fully operational with their counts. The cells stay decorative for
   assistive technology, and the layout holds at 375 px.
-- [ ] An Atom feed of incidents and maintenance at `/incidents.atom`. It is a
+  Evidence: `Track.flagged` (recorded days not fully operational, newest
+  first) feeds a `<details>` under the legend with each day's label. Test:
+  a site with one degraded and one down day lists exactly those two with
+  their counts, the cells stay `aria-hidden`, and a clean site has no list.
+  Viewed at 375 px and 1280 px on the built app with sample data: open
+  list, no sideways scroll (`scrollWidth` 375).
+- [x] An Atom feed of incidents and maintenance at `/incidents.atom`. It is a
   new public route, added on purpose (owner request, 2026-11-30), and it
   becomes a contract once it ships: add it to the route allowlist, the method
   gate, the built-server tests, `deploy/smoke.sh`, the external probe if it
   lists routes, and README's route list. Stable entry IDs, UTC timestamps,
   escaped text, `application/atom+xml`, a redacted 503 when the data cannot
   be read, and nothing beyond what `/incidents` already publishes.
+  Evidence: `src/lib/feed.ts` (pure, in the import-graph test) and
+  `src/routes/incidents.atom/+server.ts`; `Source.feed()` reads the same
+  rows as `/incidents` (25 incidents, 25 windows ending within 30 days)
+  plus each row's ID and `updated_at`, from the four models only. Entry IDs
+  are `tag:status.dunamismax.com,2026:<kind>/<row ID>`. The route is in the
+  allowlist (405 with `Allow` on POST, empty HEAD), `deploy/smoke.sh`
+  fetches it and checks its content type, README lists it, and pages carry
+  an alternate link and a footer link. Tests: exact body, escaping and
+  stripped control characters, UTC and microsecond times, newest update
+  first, an empty feed, the method gate, a redacted 503 with
+  `Retry-After`; the database suite reads `feed()` as the web role. The
+  external probe lists hosts, not routes, so it is unchanged.
 
 ### 7.9 Documentation sync
 

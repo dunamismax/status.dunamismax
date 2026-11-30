@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { anchor } from '#lib/view.js';
+  import { displayTime } from '#lib/model.js';
+  import { anchor, stateWords } from '#lib/view.js';
   import HistoryBar from '#lib/components/HistoryBar.svelte';
   import SiteCard from '#lib/components/SiteCard.svelte';
   import StateBadge from '#lib/components/StateBadge.svelte';
@@ -26,6 +27,30 @@
     <div><dt>Infrastructure</dt><dd><StateBadge state={o.infrastructureState} /></dd></div>
   </dl>
 </section>
+
+{#if data.notices === null}
+  <p class="panel-note notices-missing">Incident and maintenance records are unavailable right now.</p>
+{:else if data.notices.incidents.length || data.notices.maintenance.length}
+  <section class="overview-panel notice-panel" aria-labelledby="notices-title">
+    <div class="section-heading compact"><h2 id="notices-title">Incidents and maintenance</h2><a href="/incidents">All incidents</a></div>
+    <ul class="notice-list">
+      {#each data.notices.incidents as i}
+        <li class="notice-incident">
+          <span class="notice-kind">Incident · {stateWords(i.state)}</span>
+          <strong>{i.title}</strong>
+          <span>Started {displayTime(i.started_at)}{#if i.affected_targets.length}; affects {i.affected_targets.join(', ')}{/if}</span>
+        </li>
+      {/each}
+      {#each data.notices.maintenance as m}
+        <li class="notice-maintenance">
+          <span class="notice-kind">Maintenance · {stateWords(m.state)}</span>
+          <strong>{m.title}</strong>
+          <span>{displayTime(m.starts_at)} to {displayTime(m.ends_at)}{#if m.affected_targets.length}; affects {m.affected_targets.join(', ')}{/if}</span>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
 
 <section class="overview-panel attention-panel" aria-label="Status detail">
   <div class="section-heading compact"><h2>{o.attentionTitle}</h2><a href="/services">All services</a></div>

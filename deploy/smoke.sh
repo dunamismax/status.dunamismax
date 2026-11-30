@@ -8,13 +8,14 @@ home=$(curl -fsS --retry 15 --retry-connrefused --retry-delay 1 --max-time 10 "$
 stylesheet=$(grep -Eo 'href="/_app/immutable/assets/[A-Za-z0-9._-]+\.css"' <<<"$home" | head -n 1)
 stylesheet=${stylesheet#href=\"}; stylesheet=${stylesheet%\"}
 [[ -n $stylesheet ]]
-for path in / /services /projects /incidents /deployments /healthz /readyz /api/status.json /api/incidents.json "$stylesheet" /icon.svg /robots.txt; do
+for path in / /services /projects /incidents /incidents.atom /deployments /healthz /readyz /api/status.json /api/incidents.json "$stylesheet" /icon.svg /robots.txt; do
  curl -fsS --retry 15 --retry-connrefused --retry-delay 1 --max-time 10 "$base$path" >/dev/null
  curl -fsSI --max-time 10 "$base$path" >/dev/null
 done
 [[ $(curl -sS -o /dev/null -w '%{http_code}' "$base/.env") == 404 ]]
 [[ $(curl -sS -o /dev/null -w '%{http_code}' "$base/src/lib/db.ts") == 404 ]]
 [[ $(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base/api/status.json") == 405 ]]
+[[ $(curl -sS -o /dev/null -w '%{content_type}' "$base/incidents.atom") == 'application/atom+xml; charset=utf-8' ]]
 operator=$(curl -sS -o /dev/null -w '%{http_code}' "$base/operator")
 [[ $operator == 401 || $operator == 404 ]]
 printf 'Route smoke passed: %s\n' "$base"

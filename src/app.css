@@ -1406,4 +1406,110 @@
       justify-content: flex-start;
     }
   }
+
+  /* Open incidents and maintenance on the overview (7.8). */
+  .notice-panel {
+    border-left: 3px solid var(--color-maintenance);
+    margin-top: 1rem;
+  }
+
+  .notice-list {
+    display: grid;
+    gap: .6rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .notice-list li {
+    display: grid;
+    gap: .15rem .75rem;
+    grid-template-columns: minmax(9rem, auto) minmax(0, 1fr);
+  }
+
+  .notice-list li > span:last-child {
+    color: var(--color-muted);
+    font-size: .85rem;
+    grid-column: 2;
+  }
+
+  .notice-kind {
+    color: var(--color-maintenance);
+    font-size: .75rem;
+    font-weight: 600;
+    letter-spacing: .02em;
+    padding-top: .15rem;
+    text-transform: uppercase;
+  }
+
+  .notice-incident .notice-kind {
+    color: var(--color-down);
+  }
+
+  .notices-missing {
+    margin-top: 1rem;
+  }
+
+  @media (max-width: 640px) {
+    .notice-list li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .notice-list li > span:last-child {
+      grid-column: 1;
+    }
+  }
+
+  /* Site card chips link to their check or repository (7.8). */
+  a.chip {
+    text-decoration: none;
+  }
+
+  a.chip:hover,
+  a.chip:focus-visible {
+    border-color: var(--color-line-strong);
+    color: var(--color-text);
+  }
+
+  /* Clear the sticky header when a chip's link scrolls to a row or card. */
+  .status-table tr,
+  .project-card {
+    scroll-margin-top: 6rem;
+  }
+
+  /* A check's row or a repository's card when a chip's link targets it. */
+  .status-table tr:target,
+  .project-card:target {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+
+  /* The days a history bar shows as not fully operational, as text (7.8). */
+  .history-details {
+    font-size: .8rem;
+    margin: .4rem 0 0;
+  }
+
+  .history-details summary {
+    color: var(--color-muted);
+    cursor: pointer;
+  }
+
+  .history-details ul {
+    display: grid;
+    gap: .2rem;
+    list-style: none;
+    margin: .4rem 0 0;
+    max-height: 14rem;
+    overflow-y: auto;
+    padding: 0;
+  }
+
+  .history-details li {
+    align-items: baseline;
+    color: var(--color-text);
+    display: flex;
+    gap: .4rem;
+    overflow-wrap: anywhere;
+  }
 }
