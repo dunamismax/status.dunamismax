@@ -11,12 +11,12 @@ a contract: see [Format contract](#format-contract).
 
 | | |
 | --- | --- |
-| **Current phase** | [Phase 1 · SvelteKit 3, Svelte 5 and Tailwind CSS 4](#phase-1--sveltekit-3-svelte-5-and-tailwind-css-4): complete. [Phase 4](#phase-4--final-cleanup) (no rollback tooling, nothing from earlier stacks) is complete and deployed. [Phase 5](#phase-5--hsts) (an HSTS header, D-13) is complete and deployed. [Phase 6](#phase-6--host-platform-contract) (pnpm, Node 26 and fix-forward candidate deploys, D-14) is complete and deployed. [Phase 3](#phase-3--full-inventory-site-view-and-daily-history) is complete and deployed, including 3.5 (second reconciliation) and 3.6 (a retired unit removed from the inventory) and 3.7 (RiverMind Poker's health check reads the contract's JSON). 3.8 (third reconciliation: three unit checks, two database-aware health checks, deployed release named beside the checkout) and 3.9 (two retired sites removed from the inventory) are complete and deployed. [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps) is planned and not started |
-| **Next step** | **7.1** (repository alerts policy), then the rest of [Phase 7](#phase-7--review-hardening-and-overview-improvements) in any order, ending with 7.10 (deploy): none of it needs the owner, and 7.1 must be done before 2.2. **2.1** still waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2). Open with the owner: Q-5, and whether the four repositories with uncommitted work also lose their rollback tooling (4.3; dunamismax.com lost its own in its M.5, 2026-11-21). |
-| **In progress** | None. |
-| **Blockers** | None. Phase 2 waits on the two destination URLs from the owner; Phase 7 is not blocked. |
+| **Current phase** | [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps): every repository change is done and pushed (7.1, 7.4 to 7.9, the code of 7.2 and 7.3); what is left needs the VM as root: the deployment (7.10) and the evidence that only production can give (7.2's trial as the collector account and run times, 7.3's first scheduled run, 7.4's `app.rollups` measurement). Phases 1, 3, 4, 5 and 6 are complete and deployed; Phase 2 waits on the owner's URLs |
+| **Next step** | **7.10**: the owner deploys `main` (`deploy/build.sh` as sawyer, then `sudo with-deploy-lock bash …/deploy/deploy.sh <commit>`); it applies the first migration after the baseline (`0001`, an index) and needs the checks listed under 7.10. In the same root session: 7.2's dry run as the collector account, the run times from the journal, 7.3's first scheduled run, and 7.4's `app.rollups` measurement. **2.1** still waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; 7.1 (repository alerts off by default) is done, so 2.2 is unblocked once they arrive. Open with the owner: Q-5, and whether the four repositories with uncommitted work also lose their rollback tooling (4.3) |
+| **In progress** | None. The repository is ahead of the live release; nothing in it is deployed yet. |
+| **Blockers** | Deployment and the root-only evidence need a session that can use sudo on the VM (sawyer's sudo asks for a password). Phase 2 waits on the two destination URLs from the owner. |
 | **Live site** | https://status.dunamismax.com serves release `d8f22fd` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-27 00:23 UTC with the contract deploy (3.9: two retired sites removed); `/healthz` reports that commit. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 92 services and 12 projects. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured. |
-| **`main`** | `d8f22fd` is deployed; the commits after it change only this plan and its evidence. `main` pushes to GitHub and Codeberg together. |
+| **`main`** | `d8f22fd` is deployed. `main` is ahead by Phase 7's code: repository alerts setting, collector lanes and batched unit reads, the previous-run record, `/healthz` evidence for four sites, failure kinds, history and alert query changes, migration `0001`, overview notices, chip links, history details, `/incidents.atom`, one `<h1>` per page and the merged stylesheet. `main` pushes to GitHub and Codeberg together. |
 | **Last updated** | 2026-11-30 |
 
 ## How to work this file
@@ -113,7 +113,7 @@ Use each default until the owner decides otherwise.
 | 4 | Final cleanup: no rollback tooling, nothing from earlier stacks | Complete and deployed 2026-11-21 |
 | 5 | HSTS header from the Caddy fragment | Complete and deployed 2026-11-21 |
 | 6 | Host platform contract: pnpm, Node 26, fix-forward candidate deploys | Complete and deployed 2026-11-21 |
-| 7 | Review hardening: collector resilience, history reads, alert policy, evidence gaps, code health, overview improvements | Planned 2026-11-30; not started |
+| 7 | Review hardening: collector resilience, history reads, alert policy, evidence gaps, code health, overview improvements | Repository work done 2026-11-30; deployment and production evidence (7.10) left |
 
 ## Baseline · Migration to PostgreSQL
 
@@ -1464,6 +1464,26 @@ changes scope, when you pick it up.
 
 Newest first. Keep eight.
 
+- **2026-11-30 · Phase 7 in the repository.** Worked through every Phase 7
+  step that the repository can finish, one commit each, with tests: 7.1
+  (`STATUS_ALERT_PROJECTS`, off by default), 7.2's lanes and batched
+  `systemctl show` (worst case about 30 s instead of 174 s in a network
+  outage), 7.3's previous-run record, 7.4's shared history caches, 7.5's
+  one-query recovery pass and its index (migration `0001`, the first after
+  the baseline; the database suite now checks the baseline catalog on its
+  own), 7.6 (`/healthz` evidence for the last four bare-200 sites, the
+  redirect bound pinned), 7.7 (unused-code flags, failure kinds, one `<h1>`
+  per page, a formatting-only layout of the dense modules checked by syntax
+  tree, one stylesheet block checked by computed style), 7.8 (overview
+  notices, chip links, history days as text, `/incidents.atom`) and 7.9.
+  49/49 tests with PostgreSQL 18 on Node 26.13.1; CI green. A dry run of the
+  new collector on the VM as sawyer read all 50 batched units in the live
+  states. Not done, all needing root on the VM: the deployment, the trial
+  as the collector account, run times after it, the first scheduled run of
+  `collector-run`, and the `app.rollups` size. Also noticed: the backup run
+  took 39 s on 2026-11-30 against 18 s a week earlier, as the dump grows
+  about 1.6 MB a day (see 7.4). The log keeps eight, so the HSTS entry
+  (2026-11-21) left it; its evidence is under 5.1. Next: 7.10.
 - **2026-11-30 · Review planned as Phase 7.** Owner request: turn a code
   review of `4cbcd88` into steps. Plan only: no code, release or deployment
   changed. Every finding was rechecked against the code before it became a
@@ -1545,11 +1565,3 @@ Newest first. Keep eight.
   caught Node 26 denying the network under `--permission` (fixed forward
   with `--allow-net`). Next: alert delivery (2.1) when the owner names
   destinations.
-- **2026-11-21 · HSTS (5.1).** The owner approved the header after a host
-  review found this the only site without one (D-13, moved out of the ideas
-  inbox into Phase 5). The Caddy fragment now sets
-  `Strict-Transport-Security: max-age=31536000` and the public smoke requires
-  it. All checks pass, including PostgreSQL locally. `d0b96aa` deployed at
-  14:02 UTC; every other response header is unchanged and the first scheduled
-  run stored 96 services, all operational. Next: alert delivery (2.1) when the
-  owner names destinations.
