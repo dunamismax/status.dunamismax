@@ -1011,7 +1011,7 @@ calls (five seconds allowed each) are counted, against the unit's
 `TimeoutStartSec=4min`. A run that systemd kills stores no snapshot and sends
 no alert, in exactly the case the service exists for.
 
-- [ ] Network probes run with a small fixed concurrency (HTTP, certificate and
+- [x] Network probes run with a small fixed concurrency (HTTP, certificate and
   TCP probes; six to eight in flight), and so do the repository probes (a few
   repositories in flight, each repository's own `git` calls still in order).
   One helper, no new dependency. Every per-probe bound in AGENTS.md section 6
@@ -1022,6 +1022,16 @@ no alert, in exactly the case the service exists for.
   inside a stated bound (inject slow probes; do not wait out real timeouts);
   the worst-case arithmetic for a full outage written into
   `docs/architecture.md`, with at least half of `TimeoutStartSec` left over.
+  Evidence (2026-11-30, `5820464`): `mapLimit` in `src/collector/limit.ts`;
+  `collect()` runs three lanes side by side (network at most 8 in flight,
+  host evidence in order, repositories at most 4 in flight) and assembles
+  services in the old order before `snapshot()` sorts them. A git call that
+  reaches its deadline ends that repository's probe as unknown. Tests: the
+  helper keeps order and never exceeds its limit; with every network probe
+  replaced by a slow fake, a pass finishes within (ceil(36 / 8) + 2) × the
+  probe time, under half of running them in order, with exactly 8 network
+  and 4 repository probes in flight. Worst case in `docs/architecture.md`:
+  about 30 s for a full network outage, against 240 s.
 - [ ] Unit facts come from one `systemctl show` call for all units (or a few
   bounded batches) instead of one process per unit, still through
   `src/collector/command.ts` with its deadline and output cap. Check the
@@ -1033,8 +1043,24 @@ no alert, in exactly the case the service exists for.
   output; `evaluateUnit`'s results for the same facts are unchanged; a trial
   run on the VM as the collector account, without writing, reads the same
   unit states as the release that is live.
+  Done so far (`5820464`): `unitFacts()` makes one `systemctl show` call for
+  the 50 batched units; `factsFromShow()` matches blocks by `Id` or an alias
+  in `Names`, never by position, and gives nothing for a failed, timed-out or
+  truncated call. Format checked on the VM's systemd 259 (blank-line blocks,
+  `Id` and `Names` in each, a not-found unit still gets a block). Parser
+  tests cover several units, an alias, a missing unit and each bad result,
+  and `evaluateUnit` gives the same results for the same facts. Trial on the
+  VM from a `git archive` of `5820464`, `collect --dry-run` with a scratch
+  state directory: 92 services, all 50 batched units in the same state as
+  the live release, `collector-run` unknown (no record yet) where the live
+  one read "one-shot is running". Remaining: that trial ran as sawyer, who
+  cannot switch to the collector account without a password; repeat it as
+  the collector account (`run-command.sh collect --dry-run`) in 7.10.
 - [ ] Record the run time before and after, from the journal on the VM
   (healthy runs), in this step's evidence.
+  Before (release `d8f22fd`, 2026-11-30 12:04 to 12:15 UTC): 3.0 to 3.1 s
+  wall clock per scheduled run. The trial dry run of `5820464` took 2.2 s
+  (no database writes). Remaining: the scheduled runs' time after 7.10.
 
 ### 7.3 The collector's own run check
 
@@ -1058,6 +1084,15 @@ does not have (D-2).
   record; the reason text says what was observed ("previous run completed
   N minutes ago"); `docs/production.md` describes the evidence; after 7.10
   the first scheduled run reads the record written by the deploy's own run.
+  Done in the repository (2026-11-30, `5820464`): a run that finishes
+  everything writes `last-completed-run` (unix seconds, written atomically)
+  in its state directory; `collector-run` (`previousRun` in the inventory;
+  ID, name and group unchanged; kind `collector`, `collector-run-v1`) reads
+  it: operational within 15 minutes, degraded when overdue, unknown with no
+  record or an unreadable one. Tests cover fresh, overdue, missing,
+  malformed and future records and a write-then-read round trip; the
+  production and architecture docs describe it. Remaining: the deployment
+  (7.10) and its first scheduled run reading the deploy run's record.
 
 ### 7.4 History reads
 
@@ -1160,8 +1195,11 @@ emergency, but it runs every five minutes once Phase 2 is live.
   Done means: inventory and evidence tests; `scripts/external-probe.py` still
   agrees with the catalog; README's "What it watches" and the monitoring
   policy in `docs/production.md` say what each check requires.
-- [ ] The backup repository's size is measured under the configured repository
+- [x] The backup repository's size is measured under the configured repository
   root (`repoRoot`), not a hard-coded home path, with a test.
+  Evidence (`5820464`): `backupRepository(repoRoot)` feeds the `du` call; a
+  test checks it for a custom root and the default; the monitoring policy
+  names `STATUS_REPO_ROOT`.
 - [ ] One redirect bound, stated the same everywhere. `httpProbe()` makes at
   most five requests, so it follows four redirects and fails on the fifth.
   `docs/architecture.md` says "five-hop", which matches; AGENTS.md says "at
