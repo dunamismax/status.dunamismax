@@ -318,9 +318,13 @@ web/collector logins and requires a provisioned schema `app`. When
 executes no DDL: it records `0000_baseline` only if the live structural catalog
 equals `drizzle/baseline-catalog.json` (CHECK text is compared in its dump/restore
 form, so restored databases adopt too), otherwise it prints the private differences
-and the deployment stops. `history.js digest` writes every-row counts/
-SHA256 and sequence positions before and after; when no migration was
-applied they must be byte-identical.
+and the deployment stops. With a journal present it applies the reviewed
+migrations the journal does not yet record, in order (the first after the
+baseline, `0001_alert_notifications_target`, only adds an index).
+`history.js digest` writes every-row counts/SHA256 and sequence positions
+before and after; when no migration was applied they must be byte-identical,
+and a migration that changes no rows (such as an index) must leave them
+identical too.
 
 ```sh
 # Manual use only inside a deploy-lock transaction with writers drained:

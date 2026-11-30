@@ -121,6 +121,8 @@ export const alertNotifications = app.table('alert_notifications', {
   check('alert_notifications_state_check', sql`${t.observed_state} IN ('operational', 'degraded', 'down', 'unknown')`),
   index('alert_notifications_dedup_sent_at_idx').on(t.dedup_key, t.sent_at),
   index('alert_notifications_sent_at_idx').on(t.sent_at),
+  // The latest delivery per target, for the recovery pass and the repeat window (0001).
+  index('alert_notifications_target_id_idx').on(t.target_id, t.id),
 ]);
 
 // Legacy raw-schema bookkeeping, retained for old releases; distinct from

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, writeFile, rm, mkdir, copyFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tables, importHistory, digest } from '../scripts/history.js';
 import { database } from '../src/lib/db.js';
@@ -14,7 +14,7 @@ import { service as fixtureService, project } from './fixtures.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { desc } from 'drizzle-orm';
 import { migrate } from '../src/db/migrate.js';
-import { catalog, accessViolations } from '../src/db/catalog.js';
+import { catalog, accessViolations, differences } from '../src/db/catalog.js';
 import { checkRuns } from '../src/db/schema.js';
 // tests/postgres.sh passes the PostgreSQL 18 tools it started the disposable cluster with.
 const pgBin=process.env.STATUS_PG_BIN??'/usr/lib/postgresql/18/bin';
@@ -49,6 +49,10 @@ test('isolated PostgreSQL: schema, privileges, transactions, history, alert supp
   repo=snapshot([],[project('operational','checkout')]);await recordSnapshot(db,repo);
   assert.equal(await sendAlerts(db,repo,quietRepos,repoSink),0);
   assert.equal(await sendAlerts(db,repo,loudRepos,repoSink),1);assert.deepEqual(repoSent,['project:checkout:degraded','recovery:checkout:operational']);
+  // The recovery pass reads every target's latest delivery in one statement, however many targets are operational.
+  const many=snapshot(Array.from({length:60},(_,i)=>service('operational','many-'+i)));await recordSnapshot(db,many);
+  let statements=0;const counting=Object.create(db) as typeof db;counting.query=((...args:unknown[])=>{statements++;return (db.query as (...a:unknown[])=>unknown)(...args);}) as typeof db.query;
+  assert.equal(await sendAlerts(counting,many,c,sink),0);assert.equal(statements,1);
   // Daily history: the web role aggregates rollups by EST day; completed days come from the cache.
   const byDay=(rows:DailyCount[],id:string)=>Object.fromEntries(rows.filter(r=>r.target_id===id).map(r=>[r.day+':'+r.state,r.samples]));
   const today=estDay(Date.now()),expected={[today+':down']:2,[today+':operational']:2};
@@ -81,15 +85,33 @@ test('isolated PostgreSQL: Drizzle fresh install, lossless legacy adoption, repe
   const m=new pg.Client(connect(name,'status_dunamismax_migration'));await m.connect();clients.push(m);return {superuser:p,migration:m};};
  const denied=async(database:string,user:string,sql:string)=>{const c=new pg.Client(connect(database,user));await c.connect();try{await c.query('SET default_transaction_read_only=off');await assert.rejects(c.query(sql),(e:{code?:string})=>e.code==='42501');}finally{await c.end();}};
  const fingerprints=async(p:pg.Pool)=>{const c=await p.connect();try{return await digest(c);}finally{c.release();}};
+ // The reviewed journal cut to its baseline: what an adopted database must match.
+ const baselineDir=await mkdtemp('/tmp/status-baseline-only.');
+ await mkdir(baselineDir+'/meta');
+ const journal=JSON.parse(await readFile('drizzle/meta/_journal.json','utf8'));
+ await writeFile(baselineDir+'/meta/_journal.json',JSON.stringify({...journal,entries:journal.entries.slice(0,1)}));
+ for(const file of ['0000_baseline.sql','baseline-catalog.json'])await copyFile('drizzle/'+file,baselineDir+'/'+file);
+ const later=(journal.entries as {tag:string}[]).slice(1).map(e=>e.tag);
+ assert.deepEqual(later,['0001_alert_notifications_target']);
  try{
+  const base=await provision('status_baseline');
+  assert.deepEqual(await migrate(base.migration,{dir:baselineDir}),{applied:['0000_baseline'],adopted:null});
+  const baselineCatalog=await catalog(base.migration);
+  if(process.env.STATUS_UPDATE_CATALOG)await writeFile('drizzle/baseline-catalog.json',JSON.stringify(baselineCatalog,null,1)+'\n');
+  assert.deepEqual(baselineCatalog,JSON.parse(await readFile('drizzle/baseline-catalog.json','utf8')));
+
   const fresh=await provision('status_fresh');
-  assert.deepEqual(await migrate(fresh.migration),{applied:['0000_baseline'],adopted:null});
+  assert.deepEqual(await migrate(fresh.migration),{applied:['0000_baseline',...later],adopted:null});
   assert.deepEqual(await migrate(fresh.migration),{applied:[],adopted:null}); // repeat is a no-op
   await assert.rejects(migrate(fresh.migration,{adopt:true}),/already recorded/);
   const freshCatalog=await catalog(fresh.migration);
-  if(process.env.STATUS_UPDATE_CATALOG)await writeFile('drizzle/baseline-catalog.json',JSON.stringify(freshCatalog,null,1)+'\n');
-  assert.deepEqual(freshCatalog,JSON.parse(await readFile('drizzle/baseline-catalog.json','utf8')));
+  // Every change after the baseline, and nothing else: one index (0001).
+  assert.deepEqual(differences(baselineCatalog,freshCatalog).map(d=>d.replace(/ \{.*"name":"([^"]+)".*$/,' $1')),['unexpected indexes alert_notifications_target_id_idx']);
   assert.deepEqual(await accessViolations(fresh.migration),[]);
+  // A database on the baseline takes the later migrations as they are deployed.
+  assert.deepEqual(await migrate(base.migration),{applied:later,adopted:null});
+  assert.deepEqual(await catalog(base.migration),freshCatalog);
+  assert.deepEqual(await accessViolations(base.migration),[]);
 
   const legacy=await provision('status_legacy');
   await legacy.migration.query(await readFile('database/schema.sql','utf8'));
@@ -114,12 +136,12 @@ test('isolated PostgreSQL: Drizzle fresh install, lossless legacy adoption, repe
   const restoredSuperuser=new pg.Pool(connect('status_restored',process.env.USER??''));pools.push(restoredSuperuser);
   const restoredMigration=new pg.Client(connect('status_restored','status_dunamismax_migration'));await restoredMigration.connect();clients.push(restoredMigration);
   const restoredBefore=await fingerprints(restoredSuperuser);
-  assert.deepEqual(await migrate(restoredMigration,{adopt:true}),{applied:[],adopted:'0000_baseline'});
+  assert.deepEqual(await migrate(restoredMigration,{adopt:true}),{applied:later,adopted:'0000_baseline'});
   assert.deepEqual(await fingerprints(restoredSuperuser),restoredBefore);
   assert.deepEqual(await catalog(restoredMigration),freshCatalog);
   const before=await fingerprints(legacy.superuser);
   assert.deepEqual(before,restoredBefore);
-  assert.deepEqual(await migrate(legacy.migration,{adopt:true}),{applied:[],adopted:'0000_baseline'});
+  assert.deepEqual(await migrate(legacy.migration,{adopt:true}),{applied:later,adopted:'0000_baseline'});
   assert.deepEqual(await fingerprints(legacy.superuser),before); // no table recreated, truncated or reimported
   assert.deepEqual(await migrate(legacy.migration),{applied:[],adopted:null});
   assert.deepEqual(await catalog(legacy.migration),freshCatalog);
@@ -149,5 +171,5 @@ test('isolated PostgreSQL: Drizzle fresh install, lossless legacy adoption, repe
   await drift.superuser.query('DROP INDEX app.check_runs_retention_idx');
   await assert.rejects(migrate(drift.migration,{adopt:true}),/missing indexes .*check_runs_retention_idx/);
   assert.equal((await drift.superuser.query("SELECT to_regclass('app.drizzle_migrations') AS t")).rows[0].t,null);
- }finally{for(const c of clients)await c.end();for(const p of pools.reverse())await p.end();}
+ }finally{for(const c of clients)await c.end();for(const p of pools.reverse())await p.end();await rm(baselineDir,{recursive:true,force:true});}
 });

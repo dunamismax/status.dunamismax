@@ -7,7 +7,7 @@ import { snapshot, freshness, timestamp, worst, type Snapshot } from '../src/lib
 import { config } from '../src/lib/config.js';
 import { readiness } from '../src/lib/web.js';
 import { handle } from './web.js';
-import type { Source } from '../src/lib/source.js';
+import { DailyHistory, Shared, type Source } from '../src/lib/source.js';
 import { command } from '../src/collector/command.js';
 import { evaluateMemory,evaluateCertificate,evaluateHttp,evaluateUnit,evaluateCaddy,evaluateDdns,evaluateDisk,evaluateGit,deployedNote,deployedRevision,buildProgress,httpProbe,parseFacts,evaluateBackupSize } from '../src/collector/probes.js';
 import { httpTargets, units, projects, redirectHosts, certificateHosts } from '../src/collector/inventory.js';
@@ -406,4 +406,52 @@ test('the external probe covers every catalogued public site', async () => {
  const probed = [...(script.match(/^SITES = \(([\s\S]*?)^\)/m)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map(m => m[1]);
  const catalogued = properties.flatMap(p => p.url ? [new URL(p.url).hostname] : []);
  assert.deepEqual([...probed].sort(), [...catalogued].sort());
+});
+
+test('history shares in-flight reads, keeps today until a new snapshot or day, and never caches a failure', async () => {
+ const calls = {past: 0, today: 0, latest: 0};
+ let latest = '10';
+ let failPast = false;
+ let release: () => void = () => {};
+ let gate = Promise.resolve();
+ const reads = {
+  counts: async (from: string, to: string) => {
+   const finished = addDays(from, 1) !== to;
+   if (finished) calls.past++; else calls.today++;
+   await gate;
+   if (finished && failPast) throw new Error('database unavailable');
+   return [{day: from, target_id: finished ? 'past' : 'today:' + latest, state: 'operational' as const, samples: 1}];
+  },
+  latestRollup: async () => { calls.latest++; return latest; },
+ };
+ const history = new DailyHistory(reads);
+ // Concurrent loads after a restart issue one finished-days query and one today query.
+ gate = new Promise<void>(resolve => { release = resolve; });
+ const together = [history.history(90, now), history.history(90, now), history.history(90, now)];
+ await new Promise(resolve => setImmediate(resolve));
+ release();
+ const results = await Promise.all(together);
+ assert.deepEqual(calls, {past: 1, today: 1, latest: 3});
+ assert.deepEqual(results[1], results[0]);
+ // No new snapshot: today is reused.
+ await history.history(90, now);
+ assert.deepEqual([calls.past, calls.today], [1, 1]);
+ // A new snapshot refreshes today only; a new EST day refreshes both.
+ latest = '11';
+ assert.equal((await history.history(90, now)).at(-1)?.target_id, 'today:11');
+ assert.deepEqual([calls.past, calls.today], [1, 2]);
+ await history.history(90, now + 86400000);
+ assert.deepEqual([calls.past, calls.today], [2, 3]);
+ // A failed finished-days query is retried by the next call, not cached.
+ failPast = true;
+ await assert.rejects(history.history(90, now + 2 * 86400000), /unavailable/);
+ failPast = false;
+ assert.equal((await history.history(90, now + 2 * 86400000))[0]?.target_id, 'past');
+ assert.equal(calls.past, 4);
+ // The cache primitive on its own: one load per key, a rejection is dropped.
+ const shared = new Shared<number>();
+ let loads = 0;
+ assert.deepEqual(await Promise.all([shared.get('a', async () => ++loads), shared.get('a', async () => ++loads)]), [1, 1]);
+ await assert.rejects(shared.get('b', async () => { loads++; throw new Error('no'); }));
+ assert.equal(await shared.get('b', async () => ++loads), 3);
 });

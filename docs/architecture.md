@@ -97,8 +97,14 @@ prerendering/adapter-static remain choices for content-only sites.
   inventory. Daily history comes from `PostgresSource.history()`: one query
   expands each rollup's `services` array and counts samples per EST day, target
   and state, over the four-model web grant (no new table or grant). Completed days
-  are cached in the web process until the EST day or window changes, so each
-  request aggregates only the current day. A history failure renders "unavailable"
+  are cached in the web process until the EST day or window changes. Today's
+  counts are cached too, keyed by the EST day and the newest rollup's ID (one
+  index-only `max(id)` read per request), so a page load after a new snapshot
+  or at a new day always reads fresh counts and other loads reuse them. Both
+  caches share a query while it is in flight, so requests that arrive together
+  after a restart start one scan, not one each, and a failed query is dropped
+  rather than cached (`Shared` and `DailyHistory` in `src/lib/source.ts`). A
+  history failure renders "unavailable"
   in place of the bars and never fails the page. Bars are `<ol>` cells colored by
   class with a `title` per day, hidden from assistive technology behind a text
   summary; narrow screens show the last 30 cells with CSS only.
@@ -149,6 +155,14 @@ identical to `drizzle/baseline-catalog.json`. Every run then fails closed on act
 access violations: web SELECT on anything but the four models, any web write or
 sequence use, collector/PUBLIC access to bookkeeping, CREATE on `app`, owner/writer
 membership, or owner default ACLs granting web.
+
+Migrations after the baseline are ordinary reviewed Drizzle migrations that the
+runner applies in journal order: `0001_alert_notifications_target` adds the
+`(target_id, id)` index that the alert recovery pass reads. An adopted database
+records the baseline and then applies them. The database suite builds a
+baseline-only journal, checks it against `drizzle/baseline-catalog.json`, checks
+that the full journal differs from it by exactly the later migrations' objects,
+and upgrades a baseline-only database and adopted copies to the full catalog.
 
 Adopt all seven historical tables without relocating, truncating or reimporting
 history. Keep current `app.schema_migrations` separate from Drizzle bookkeeping.

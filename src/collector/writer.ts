@@ -24,11 +24,14 @@ export async function sendAlerts(db:pg.PoolClient,s:Snapshot,c:Config,send:(url:
  const candidates=alerts(s,c.alertProjects);
  const services=s.services.map(v=>({id:v.target.id,name:v.target.name,state:v.check.state,at:v.check.checked_at}));
  const repositories=c.alertProjects?s.projects.map(v=>({id:v.target.id,name:v.target.name,state:v.state,at:v.checked_at})):[];
- // Recovery is sent only for a target with an actually delivered failure.
+ // Recovery is sent only for a target with an actually delivered failure. One
+ // query reads every target's latest delivery (DISTINCT ON over the target index).
+ const latestRows=await q.selectDistinctOn([a_.target_id],{target_id:a_.target_id,observed_state:a_.observed_state}).from(a_).orderBy(a_.target_id,desc(a_.id));
+ const lastDelivered=new Map(latestRows.map(r=>[r.target_id,r.observed_state]));
  for(const v of [...services,...repositories]){
   if(v.state!=='operational')continue;
-  const rows=await q.select({observed_state:a_.observed_state}).from(a_).where(eq(a_.target_id,v.id)).orderBy(desc(a_.id)).limit(1);
-  if(rows[0]&&rows[0].observed_state!=='operational')candidates.push({dedup_key:`recovery:${v.id}:operational`,target_id:v.id,target_name:v.name,severity:'warning',state:'operational',observed_at:v.at,title:`${v.name} recovered`,public_summary:`${v.name} recovered: checks are operational`});
+  const last=lastDelivered.get(v.id);
+  if(last!==undefined&&last!=='operational')candidates.push({dedup_key:`recovery:${v.id}:operational`,target_id:v.id,target_name:v.name,severity:'warning',state:'operational',observed_at:v.at,title:`${v.name} recovered`,public_summary:`${v.name} recovered: checks are operational`});
  }
  for(const a of candidates){
   if(sent>=c.maxAlerts)break;

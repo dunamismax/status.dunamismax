@@ -1069,23 +1069,43 @@ pool has three connections, so three such requests hold all of them and
 `/` and `/services` expands today's rollups again (up to 288 snapshots of 92
 services) although they change only when the collector stores a snapshot.
 
-- [ ] The finished-days query is shared while it is in flight: the cache holds
+- [x] The finished-days query is shared while it is in flight: the cache holds
   the promise, and a rejection clears it so a failure is never cached.
   Done means: a test with a counting fake database shows that concurrent
   `history()` calls issue one finished-days query, and that a failed query is
   retried by the next call.
-- [ ] Today's counts are reused until a newer snapshot exists: keyed by the
+  Evidence (2026-11-30): `Shared` (one load per key, in flight and after; a
+  rejection is dropped) under `DailyHistory` in `src/lib/source.ts`. The core
+  test holds three concurrent `history()` calls on a gate and counts one
+  finished-days and one today query, then shows a failed finished-days query
+  rejecting and the next call querying again.
+- [x] Today's counts are reused until a newer snapshot exists: keyed by the
   latest rollup's `checked_at` (and the EST day), shared in flight the same
   way. No page may show older data than it does today: a new snapshot or a
   new day always refreshes.
   Done means: a test that two loads with no new snapshot issue one today
   query, and that a new snapshot or day change issues a fresh one; the import
   graph and the web role's four-model grant are unchanged.
+  Evidence: the key is the EST day and the newest rollup's ID (`max(id)`:
+  identity IDs only grow, so any stored snapshot changes it, which is stricter
+  than `checked_at`). The same test shows a repeat load reusing today, a new
+  rollup ID refreshing today only and a new day refreshing both. The
+  import-graph test passes unchanged and the source still reads only
+  `rollups`; the database suite's history assertions pass on the real query.
 - [ ] Measure `app.rollups` on the VM and record it here: row count, total
   relation size, bytes per day over the last 30 days, and the size and
   duration of the nightly dump. Add a projection for one and three years
   against the root disk. Measurement only: retention stays as D-10 says until
   the owner answers Q-5.
+  Measured so far (2026-11-30, as sawyer from the journal and file sizes):
+  the nightly `status-dunamismax-backup` run took 18.5 s on 2026-11-23 and
+  39.1 s on 2026-11-30, and its compressed PostgreSQL archive grew from
+  29.3 MB (2026-11-26) to 35.7 MB (2026-11-30), about 1.6 MB a day; 17 daily
+  archives are kept (666 MB in the directory). The root disk is now 503 GB,
+  47% used (256 GB free). Remaining: the row count, total relation size and
+  bytes per day of `app.rollups` need a session as root or `postgres` on the
+  VM, which sawyer cannot open without a password; then the one- and
+  three-year projection.
 
 ### 7.5 Alert bookkeeping queries
 
@@ -1095,20 +1115,34 @@ operational target one query at a time (about a hundred per run), and
 grows only when an alert is delivered, so this is waste rather than an
 emergency, but it runs every five minutes once Phase 2 is live.
 
-- [ ] One query returns the latest notification per target
+- [x] One query returns the latest notification per target
   (`SELECT DISTINCT ON (target_id) ... ORDER BY target_id, id DESC`), and the
   recovery pass reads from that result. Behavior is identical: a recovery is
   still sent only for a target whose last delivered alert was a failure.
   Done means: the existing alert tests in the disposable PostgreSQL cluster
   pass unchanged, plus one that counts statements for a run with many
   operational targets.
-- [ ] An index on `(target_id, id)` for `alert_notifications`, as a reviewed
+  Evidence (2026-11-30): `selectDistinctOn([target_id])` ordered by
+  `target_id, id DESC` builds a map the recovery pass reads. The existing
+  alert, hysteresis and recovery assertions pass unchanged; a new one records
+  60 operational targets and counts exactly one statement for the run.
+- [x] An index on `(target_id, id)` for `alert_notifications`, as a reviewed
   Drizzle migration (AGENTS.md section 7). It is the first migration after
   the baseline, so rehearsing it is part of the step: generated with
   `pnpm run db:generate`, SQL read by hand, no grant or ownership change,
   safe to apply while the live release runs, applied by the owner-only
   runner in the disposable cluster on top of a baseline-adopted database,
   `pnpm run db:check` clean. It reaches production only through 7.10.
+  Evidence: `drizzle/0001_alert_notifications_target.sql` from
+  `pnpm run db:generate --name alert_notifications_target`, one
+  `CREATE INDEX` plus a reviewed header, no grant or ownership change. The
+  database suite now builds a baseline-only journal and checks it against
+  `baseline-catalog.json` (unchanged), checks that the full journal differs
+  from it by exactly `alert_notifications_target_id_idx`, upgrades the
+  baseline-only database to the full catalog, and adopts the legacy database
+  and its dump/restore copy (`adopted 0000_baseline, applied 0001`) with
+  every-row digests unchanged and no access violations. `db:check` clean;
+  35/35 tests on Node 26.13.1 with PostgreSQL 18.
 
 ### 7.6 Probe evidence gaps
 
