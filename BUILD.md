@@ -1181,7 +1181,7 @@ emergency, but it runs every five minutes once Phase 2 is live.
 
 ### 7.6 Probe evidence gaps
 
-- [ ] The four sites still checked for a bare HTTP 200 get evidence, so a
+- [x] The four sites still checked for a bare HTTP 200 get evidence, so a
   blank page or the wrong virtual host cannot pass. Checked from outside on
   2026-11-30: `/healthz` on status.dunamismax.com, dunamismax.com and
   graceandfootnotes.com answers the contract's JSON (`status` and `database`
@@ -1195,17 +1195,29 @@ emergency, but it runs every five minutes once Phase 2 is live.
   Done means: inventory and evidence tests; `scripts/external-probe.py` still
   agrees with the catalog; README's "What it watches" and the monitoring
   policy in `docs/production.md` say what each check requires.
+  Evidence (2026-11-30): rechecked from outside first: the three contract
+  sites answered `{"status":"ok","revision":…,"database":"ok"}` and
+  xrayservice.net `{"status":"ok","revision":…}`, each HTTP 200 JSON. All
+  four now probe `/healthz` (IDs and public URLs unchanged): three with
+  `contractHealth`, xrayservice.net with the new `siteHealth` (status `ok`
+  only). A test asserts no HTTP target accepts a bare 200 and pins each of
+  the four; the external probe's catalog test passes; README and the
+  monitoring policy say what each requires.
 - [x] The backup repository's size is measured under the configured repository
   root (`repoRoot`), not a hard-coded home path, with a test.
   Evidence (`5820464`): `backupRepository(repoRoot)` feeds the `du` call; a
   test checks it for a custom root and the default; the monitoring policy
   names `STATUS_REPO_ROOT`.
-- [ ] One redirect bound, stated the same everywhere. `httpProbe()` makes at
+- [x] One redirect bound, stated the same everywhere. `httpProbe()` makes at
   most five requests, so it follows four redirects and fails on the fifth.
   `docs/architecture.md` says "five-hop", which matches; AGENTS.md says "at
   most five redirects", which does not. Keep the code's behavior, fix the
   wording, and pin it with a loopback test (four redirects pass, five fail
   with "too many redirects").
+  Evidence: AGENTS.md and `docs/architecture.md` now both say at most five
+  requests, four redirects followed, a fifth failing as "too many
+  redirects"; a loopback test chains `/hop/N` and asserts four pass and five
+  read down with that reason. `httpProbe()` is unchanged.
 
 ### 7.7 Code health
 

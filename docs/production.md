@@ -181,7 +181,11 @@ project's 2026-11-21 cutover one unit, `rivermind-poker-web`, serves the pages, 
 API and the tables, and the old `rivermind-poker.service` is retired, so it is
 not a check. C From The
 Ground Up's `/healthz` must report both the app and its database as `ok`.
-The
+dunamismax.com, Grace and Footnotes and this status page are probed through
+`/healthz`, which must report both `status` and `database` as `ok`.
+xrayservice.net's `/healthz` reports its status and revision but no database,
+so its check requires `status` to be `ok` and nothing more. No site is checked
+for a bare HTTP 200 any longer (since 7.6). The
 XrayService `/download` check requires HTTP 206, attachment and valid range headers,
 and the two-byte Windows executable signature. It requests only the first two bytes.
 Successful completion must be within 26 hours for daily jobs, eight days for the

@@ -38,8 +38,9 @@ nonsecret environment, five-second deadline, bounded stdout/stderr and process
 group kill on timeout. Truncated output is treated as unavailable evidence.
 Caddy's private adapted configuration is discarded.
 
-HTTP GETs use verified TLS, a five-second overall deadline, a five-hop redirect
-bound and a 256 KiB body limit. The installer probe requests a two-byte range.
+HTTP GETs use verified TLS, a five-second overall deadline, at most five
+requests (four redirects followed; a fifth redirect fails as "too many
+redirects") and a 256 KiB body limit. The installer probe requests a two-byte range.
 TCP checks connect and close without sending
 bytes. Systemd handles one-shots and restart loops; DDNS uses latest successful
 run recency. `collector-run` does not read its own unit, which is always

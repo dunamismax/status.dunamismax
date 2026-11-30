@@ -46,6 +46,16 @@ export const contractHealth: HttpEvidence = body => {
   return ['operational', 'site and database health responses are OK'];
 };
 
+/**
+ * A `/healthz` that reports the site's status and revision but no database, as
+ * xrayservice.net's does: only `status` is required, never a field it does not send.
+ */
+export const siteHealth: HttpEvidence = body => {
+  const data = jsonObject(body);
+  if (data?.status !== 'ok') return ['degraded', 'health response did not report ok'];
+  return ['operational', 'site health response is OK'];
+};
+
 /** C From The Ground Up's `/healthz` is the contract's. */
 export const cfromthegroundupHealth: HttpEvidence = contractHealth;
 

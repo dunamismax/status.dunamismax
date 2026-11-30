@@ -13,7 +13,7 @@ import { collect, factsFromShow, unitBlocks, factsFor, evaluatePreviousRun, reco
 import { mapLimit } from '../src/collector/limit.js';
 import { evaluateMemory,evaluateCertificate,evaluateHttp,evaluateUnit,evaluateCaddy,evaluateDdns,evaluateDisk,evaluateGit,deployedNote,deployedRevision,buildProgress,httpProbe,parseFacts,evaluateBackupSize } from '../src/collector/probes.js';
 import { httpTargets, units, projects, redirectHosts, certificateHosts } from '../src/collector/inventory.js';
-import { cfromthegroundupHealth, contractHealth, plainOk, rivermindHealth } from '../src/collector/http-evidence.js';
+import { cfromthegroundupHealth, contractHealth, plainOk, rivermindHealth, siteHealth } from '../src/collector/http-evidence.js';
 import { properties } from '../src/lib/catalog.js';
 import { indexHistory, track, percent, sites, segments, anchor, buildNext, categories, attentionLimit } from '../src/lib/view.js';
 import { estDay, addDays, type DailyCount } from '../src/lib/model.js';
@@ -563,4 +563,43 @@ test('collector-run reads the previous completed run, never the one in progress'
 test('the backup repository is measured under the configured repository root', () => {
  assert.equal(backupRepository('/srv/repos'), '/srv/repos/ubuntu-vm-backup/.git');
  assert.equal(backupRepository(config({}).repoRoot), '/home/sawyer/github/ubuntu-vm-backup/.git');
+});
+
+test('no site passes on a bare HTTP 200: each has health evidence or a body token', () => {
+ for (const t of httpTargets) assert.ok(t.evidence || t.bodyToken, `${t.id} accepts any 200`);
+ const target = (id: string) => httpTargets.find(t => t.id === id)!;
+ for (const [id, host] of [['dunamismax-com', 'dunamismax.com'], ['graceandfootnotes-com', 'graceandfootnotes.com'], ['status-dunamismax-com', 'status.dunamismax.com']] as const) {
+  assert.equal(target(id).evidence, contractHealth);
+  assert.equal(target(id).probeUrl, `https://${host}/healthz`);
+  assert.equal(target(id).publicUrl, `https://${host}`);
+ }
+ assert.equal(target('xrayservice-net').evidence, siteHealth);
+ assert.equal(target('xrayservice-net').probeUrl, 'https://xrayservice.net/healthz');
+ const json = (v: unknown) => Buffer.from(JSON.stringify(v));
+ assert.deepEqual(siteHealth(json({status: 'ok', revision: '361be1a'}), new Headers(), now), ['operational', 'site health response is OK']);
+ assert.equal(siteHealth(json({status: 'down'}), new Headers(), now)[0], 'degraded');
+ assert.equal(siteHealth(Buffer.from('<!doctype html><title>Other site</title>'), new Headers(), now)[0], 'degraded');
+ assert.equal(contractHealth(json({status: 'ok', revision: '361be1a'}), new Headers(), now)[0], 'degraded');
+});
+
+test('the HTTP probe follows four redirects and fails the fifth', async () => {
+ // /hop/N redirects to /hop/N-1; /hop/0 answers.
+ const server = createServer((req, res) => {
+  const n = Number(req.url?.match(/^\/hop\/(\d+)$/)?.[1]);
+  if (n > 0) res.writeHead(302, {Location: `/hop/${n - 1}`});
+  res.end(n > 0 ? '' : 'token');
+ });
+ await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+ const address = server.address();
+ assert.ok(address && typeof address !== 'string');
+ const t = {id: 'hops', name: 'hops', publicUrl: '', probeUrl: '', expectedStatus: 200, bodyToken: 'token'};
+ try {
+  const four = await httpProbe({...t, probeUrl: `http://127.0.0.1:${address.port}/hop/4`});
+  assert.equal(four.check.state, 'operational');
+  const five = await httpProbe({...t, probeUrl: `http://127.0.0.1:${address.port}/hop/5`});
+  assert.deepEqual([five.check.state, five.check.reason], ['down', 'too many redirects']);
+ } finally {
+  server.closeAllConnections();
+  await new Promise<void>(resolve => server.close(() => resolve()));
+ }
 });

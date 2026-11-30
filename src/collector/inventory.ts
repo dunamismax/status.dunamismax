@@ -1,13 +1,16 @@
-import { cfromthegroundupHealth, contractHealth, imagingHealth, installerRange, rivermindHealth, type HttpEvidence } from './http-evidence.js';
+import { cfromthegroundupHealth, contractHealth, imagingHealth, installerRange, rivermindHealth, siteHealth, type HttpEvidence } from './http-evidence.js';
 
 export interface HttpTarget { id:string; name:string; publicUrl:string; probeUrl:string; expectedStatus:number; bodyToken?:string; evidence?:HttpEvidence; range?:string }
 /** `previousRun`: evaluated from the collector's own completion record instead of systemd (7.3). */
 export interface UnitTarget {id:string; unit:string; group:string; oneShot?:boolean; maxAgeMinutes?:number; previousRun?:boolean}
 /** `release` is the directory whose REVISION file names the commit a site is serving. */
 export interface ProjectTarget {id:string; repo:string; url:string|null; path:string; release?:string}
-const existingSites = [
- ['dunamismax-com','dunamismax.com','/healthz'],['graceandfootnotes-com','graceandfootnotes.com','/'],['status-dunamismax-com','status.dunamismax.com','/healthz'],['xrayservice-net','xrayservice.net','/']
-].map(([id,name,path])=>({id:id!,name:name!,publicUrl:'https://'+name,probeUrl:'https://'+name+path,expectedStatus:200}));
+// Each answers `/healthz`, so a blank page or the wrong virtual host cannot pass.
+// Three report their database too (the host contract's JSON); xrayservice.net
+// reports only its status and revision, so only its status is required.
+const existingSites:HttpTarget[] = ([
+ ['dunamismax-com','dunamismax.com',contractHealth],['graceandfootnotes-com','graceandfootnotes.com',contractHealth],['status-dunamismax-com','status.dunamismax.com',contractHealth],['xrayservice-net','xrayservice.net',siteHealth]
+] as const).map(([id,name,evidence])=>({id,name,publicUrl:'https://'+name,probeUrl:'https://'+name+'/healthz',expectedStatus:200,evidence}));
 export const httpTargets:HttpTarget[] = [
  ...existingSites,
  {id:'imagingservices-demo',name:'demo.xrayservice.net',publicUrl:'https://demo.xrayservice.net',probeUrl:'https://demo.xrayservice.net/healthz',expectedStatus:200,evidence:imagingHealth},

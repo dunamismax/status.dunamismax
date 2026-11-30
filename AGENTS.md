@@ -139,7 +139,8 @@ it.
   array, no shell, minimal nonsecret env, a deadline, bounded output and
   process-group kill. Truncated output is unavailable evidence.
 - **Probe bounds stay:** verified TLS, five-second deadline, at most five
-  redirects, 256 KiB bodies; TCP checks connect and close without sending bytes;
+  requests (four redirects followed; a fifth fails as "too many redirects"),
+  256 KiB bodies; TCP checks connect and close without sending bytes;
   the installer probe asks for two bytes.
 - **Keep the evidence rules:** one-shot freshness from recorded successful
   completion (never from an enabled timer), restart counts, the custom Caddy
