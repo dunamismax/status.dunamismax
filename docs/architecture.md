@@ -42,12 +42,38 @@ HTTP GETs use verified TLS, a five-second overall deadline, a five-hop redirect
 bound and a 256 KiB body limit. The installer probe requests a two-byte range.
 TCP checks connect and close without sending
 bytes. Systemd handles one-shots and restart loops; DDNS uses latest successful
-run recency. All public reasons are fixed phrases or counts. Webhook POSTs have
+run recency. `collector-run` does not read its own unit, which is always
+activating while a scheduled run executes: a run that finishes everything
+(snapshot, retention, heartbeat and alerts) writes its completion time to
+`last-completed-run` in its state directory, and the next run reads that. All public reasons are fixed phrases or counts. Webhook POSTs have
 five-second timeouts, no redirects and redacted failure messages; the body is
 the collector's own JSON or, when configured, a Discord message that cannot
 mention anyone. The optional
 offsite heartbeat uses a separate bounded GET after the snapshot and retention
 writes succeed.
+
+A collector pass runs three lanes side by side (`collect()` in
+`src/collector/probes.ts`, with `mapLimit` from `limit.ts`): the network probes,
+at most eight in flight (14 HTTP, 3 TCP and 19 certificate probes); local host
+evidence in order (one batched `systemctl show` for every unit, the Caddy
+adapt and its `show`, DDNS, `df`, memory and `du`); and the repositories, at
+most four in flight, each repository's git calls in order. A git call that
+reaches its deadline ends that repository's probe as unknown. Each probe keeps
+its own deadline and measures its own latency; `snapshot()` sorts services and
+projects by name, so the stored order does not depend on which finished first.
+
+Worst case for a full network outage, against the unit's `TimeoutStartSec=4min`
+(240 s). In order, the network probes alone could take 14 × 5 + 19 × 5 + 3 × 3
+= 174 s. With eight in flight, a pool's makespan is at most the total divided
+by eight plus the longest single probe: 174 / 8 + 5 ≈ 27 s. Local evidence does
+not depend on the network and normally takes well under a second, but even with
+every local command at its five-second deadline the host lane is bounded by
+six commands (one `systemctl show` for all units instead of 51, two for Caddy,
+DDNS, `df` and `du`): 30 s. The repository lane with every repository stopping at
+its first timed-out git call is 12 × 5 / 4 = 15 s. The lanes overlap, so the
+pass is bounded by about 30 s, leaving more than 200 s of the 240 s for the
+database writes, retention and delivery. Healthy runs took about 3.1 s before
+this change (2026-11-30, journal).
 
 The collector holds a PostgreSQL advisory lock across collection, storage,
 alert dedup selection/delivery/recording and retention. A failed send is retried

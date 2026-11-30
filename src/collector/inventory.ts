@@ -1,7 +1,8 @@
 import { cfromthegroundupHealth, contractHealth, imagingHealth, installerRange, rivermindHealth, type HttpEvidence } from './http-evidence.js';
 
 export interface HttpTarget { id:string; name:string; publicUrl:string; probeUrl:string; expectedStatus:number; bodyToken?:string; evidence?:HttpEvidence; range?:string }
-export interface UnitTarget {id:string; unit:string; group:string; oneShot?:boolean; maxAgeMinutes?:number}
+/** `previousRun`: evaluated from the collector's own completion record instead of systemd (7.3). */
+export interface UnitTarget {id:string; unit:string; group:string; oneShot?:boolean; maxAgeMinutes?:number; previousRun?:boolean}
 /** `release` is the directory whose REVISION file names the commit a site is serving. */
 export interface ProjectTarget {id:string; repo:string; url:string|null; path:string; release?:string}
 const existingSites = [
@@ -37,7 +38,9 @@ export const units:UnitTarget[] = [
  // no public HTTP health route, so its unit is its evidence). Day by Word and Field Cadence
  // left Docker Compose for host units on 2026-11-21.
  ...['dunamismax','graceandfootnotes','imagingservices','xrayservice-web','vincentsawyer-web','cfromthegroundup','daybyword-web','fieldcadence','rivermind-poker-web','rivermind-poker-voice','umami'].map(id=>({id,unit:id+'.service',group:'Application services'})),
- {id:'collector-run',unit:'status-dunamismax-collector.service',group:'Application services',oneShot:true,maxAgeMinutes:15},
+ // While a scheduled run executes, its own unit is activating; this check reads the
+ // previous run's completion record instead, so it can report a run that failed.
+ {id:'collector-run',unit:'status-dunamismax-collector.service',group:'Application services',oneShot:true,maxAgeMinutes:15,previousRun:true},
  {id:'ddns-timer',unit:'cloudflare-ddns.timer',group:'Network & access'},
  {id:'postgresql',unit:'postgresql@18-main.service',group:'Databases'},
  ...['caddy','docker','containerd'].map(id=>({id,unit:id+'.service',group:'Host infrastructure'})),

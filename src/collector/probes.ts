@@ -1,10 +1,11 @@
 import { createConnection } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { command, type CommandResult } from './command.js';
 import { snapshot, type Service, type Project, type GitStatus, type BuildProgress } from '../lib/model.js';
 import { httpTargets, units, projects, certificateHosts, type HttpTarget, type UnitTarget, type ProjectTarget } from './inventory.js';
 import type { Evaluation } from './http-evidence.js';
+import { mapLimit } from './limit.js';
 const result=(id:string,name:string,group:string,kind:string,e:Evaluation,at:string,ms:number|null,version:string):Service=>({target:{id,name,group,public_url:'',probe_url:'',expected_status:0},check:{target_id:id,check_kind:kind,state:e[0],checked_at:at,latency_ms:ms,reason:e[1],probe_version:version}});
 export function failureReason(error:unknown):string {
  const msg=(error instanceof Error ? error.message+' '+String(error.cause):String(error)).toLowerCase();
@@ -75,7 +76,100 @@ export function evaluateUnit(t:UnitTarget,f:Facts,now=Date.now()):Evaluation {
  return active==='failed'||code>0||['exit-code','signal','timeout'].includes(res)?['down','latest one-shot run failed']:['unknown','latest one-shot result is unknown'];
 }
 export async function show(unit:string,props:string[],home:string):Promise<[Facts|null,CommandResult]> {const r=await command('/usr/bin/systemctl',['show',unit,'--timestamp=unix',...props.map(p=>'--property='+p)],{home});return [r.exitCode===0?parseFacts(r.stdout):null,r];}
-export async function unitProbe(t:UnitTarget,home:string):Promise<Service>{const at=new Date().toISOString();const [f,r]=await show(t.unit,['LoadState','ActiveState','SubState','Result','ExecMainStatus','NRestarts','ExecMainExitTimestamp'],home);return result(t.id,t.unit,t.group,'systemd',f?evaluateUnit(t,await completedFacts(t.unit,f)):['unknown','systemd state unavailable'],at,r.durationMs,'systemd-v1');}
+
+const unitProperties = ['Id', 'Names', 'LoadState', 'ActiveState', 'SubState', 'Result', 'ExecMainStatus', 'NRestarts', 'ExecMainExitTimestamp'];
+
+/** `systemctl show` for several units prints one block per unit, separated by a blank line. */
+export function unitBlocks(stdout: string): Facts[] {
+ const blocks = stdout.split(/\r?\n[ \t]*\r?\n/).map(parseFacts);
+ return blocks.filter(f => f.Id !== undefined);
+}
+
+/** The block for a unit, matched by its `Id` or one of its `Names` (aliases), never by position. */
+export function factsFor(blocks: Facts[], unit: string): Facts | null {
+ const match = blocks.find(f => f.Id === unit || (f.Names ?? '').split(/\s+/).includes(unit));
+ return match ?? null;
+}
+
+/**
+ * Every unit's facts from one `systemctl show` call, through the bounded runner.
+ * A failed, timed-out or truncated call is unavailable evidence for every unit
+ * in it; a unit with no matching block is unavailable on its own.
+ */
+export async function unitFacts(names: string[], home: string): Promise<[Map<string, Facts>, CommandResult | null]> {
+ if (!names.length) return [new Map(), null];
+ const props = unitProperties.map(p => '--property=' + p);
+ const r = await command('/usr/bin/systemctl', ['show', ...names, '--timestamp=unix', ...props], {home});
+ return [factsFromShow(r, names), r];
+}
+
+/** Facts per unit from one batched `systemctl show`; nothing at all unless it exited cleanly and whole. */
+export function factsFromShow(r: CommandResult, names: string[]): Map<string, Facts> {
+ const facts = new Map<string, Facts>();
+ if (r.exitCode !== 0 || r.truncated || r.timedOut) return facts;
+ const blocks = unitBlocks(r.stdout);
+ for (const name of names) {
+  const f = factsFor(blocks, name);
+  if (f) facts.set(name, f);
+ }
+ return facts;
+}
+
+/** Where a completed collector run records its time, in the collector's own state directory. */
+export const runRecordFile = 'last-completed-run';
+
+/** Records a completed run: unix seconds, written atomically. Dry runs never call this. */
+export async function recordCompletedRun(home: string, now = Date.now()): Promise<void> {
+ const file = home + '/' + runRecordFile;
+ const seconds = String(Math.floor(now / 1000));
+ await writeFile(file + '.tmp', seconds + '\n', {mode: 0o600});
+ await rename(file + '.tmp', file);
+}
+
+export async function readRunRecord(home: string): Promise<string | null> {
+ const file = home + '/' + runRecordFile;
+ try {
+  if ((await stat(file)).size > 64) return '';
+  return await readFile(file, 'utf8');
+ } catch {
+  return null;
+ }
+}
+
+/**
+ * `collector-run` reports the previous completed run, never the one in progress:
+ * while a scheduled run executes its own unit is always activating.
+ */
+export function evaluatePreviousRun(record: string | null, maxAgeMinutes: number, now = Date.now()): Evaluation {
+ if (record === null) return ['unknown', 'no completed collector run is recorded yet'];
+ const value = record.trim();
+ if (!/^\d{10}$/.test(value)) return ['unknown', 'the completed run record is unreadable'];
+ const at = Number(value) * 1000;
+ if (at > now + 60000) return ['unknown', 'the completed run record is in the future'];
+ const minutes = Math.floor(Math.max(0, now - at) / 60000);
+ const observed = `previous run completed ${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+ if (now - at > maxAgeMinutes * 60000) return ['degraded', observed + '; a run is overdue'];
+ return ['operational', observed];
+}
+
+/** Unit checks: one batched `systemctl show`, plus the collector's own previous-run record. */
+export async function unitChecks(targets: UnitTarget[], home: string): Promise<Service[]> {
+ const at = new Date().toISOString();
+ const batched = targets.filter(t => !t.previousRun);
+ const [facts, r] = await unitFacts(batched.map(t => t.unit), home);
+ const services: Service[] = [];
+ for (const t of targets) {
+  if (t.previousRun) {
+   const e = evaluatePreviousRun(await readRunRecord(home), t.maxAgeMinutes ?? 15);
+   services.push(result(t.id, t.unit, t.group, 'collector', e, new Date().toISOString(), null, 'collector-run-v1'));
+   continue;
+  }
+  const f = facts.get(t.unit);
+  const e: Evaluation = f ? evaluateUnit(t, await completedFacts(t.unit, f)) : ['unknown', 'systemd state unavailable'];
+  services.push(result(t.id, t.unit, t.group, 'systemd', e, at, r?.durationMs ?? null, 'systemd-v1'));
+ }
+ return services;
+}
 export function evaluateCaddy(r:CommandResult,f:Facts|null):Evaluation {
  if(r.exitCode===null)return ['unknown','Caddyfile check unavailable'];
  if(r.exitCode!==0)return /permission denied/i.test(r.stderr)?['unknown','Caddyfile could not be read']:['degraded','Caddyfile failed to parse; the running config is unchanged until reload'];
@@ -117,20 +211,81 @@ export async function deployedRevision(release:string):Promise<string|null> {
 }
 async function gitProbe(t:ProjectTarget,home:string):Promise<Project> {
  const at=new Date().toISOString();const g:GitStatus={branch:null,upstream:null,ahead:null,behind:null,dirty:null,latest_commit_age_days:null,remote_reachable:null};let b:BuildProgress|null=null,e:Evaluation=['unknown','repository checkout was not found'];
- const git=async(args:string[])=>{const r=await command('/usr/bin/git',['-c','safe.directory='+t.path,'-C',t.path,...args],{home});return r.exitCode===0?r.stdout.trim():null;};
+ // A git call that reaches its deadline ends the probe: the rest would only wait too, and the result is unknown.
+ let timedOut=false;
+ const git=async(args:string[])=>{
+  if(timedOut)return null;
+  const r=await command('/usr/bin/git',['-c','safe.directory='+t.path,'-C',t.path,...args],{home});
+  if(r.timedOut)timedOut=true;
+  return r.exitCode===0?r.stdout.trim():null;
+ };
  try{await stat(t.path+'/.git');g.branch=await git(['rev-parse','--abbrev-ref','HEAD']);g.upstream=await git(['rev-parse','--abbrev-ref','--symbolic-full-name','@{u}']);if(g.upstream){const counts=(await git(['rev-list','--left-right','--count','@{u}...HEAD']))?.match(/^(\d+)\s+(\d+)$/);if(counts){g.ahead=Number(counts[2]);g.behind=Number(counts[1]);}}const dirty=await git(['status','--porcelain=v1']);g.dirty=dirty===null?null:dirty!=='';const age=Date.parse((await git(['log','-1','--format=%cI']))??'');g.latest_commit_age_days=Number.isFinite(age)?Math.floor(Math.max(0,Date.now()-age)/86400000):null;try{const file=await stat(t.path+'/BUILD.md');if(file.size<=1048576)b=buildProgress(await readFile(t.path+'/BUILD.md','utf8'));}catch{}let d:Deployed|null=null;const revision=t.release?await deployedRevision(t.release):null;if(revision){const past=g.upstream&&await git(['merge-base','--is-ancestor',revision,'@{u}'])!==null?await git(['rev-list','--count',revision+'..@{u}']):null;d={revision,upstreamPast:past!==null&&/^\d+$/.test(past)?Number(past):null};}e=evaluateGit(g,b,d);}catch{}
+ if(timedOut)e=['unknown','a git command timed out'];
  return {target:{id:t.id,name:t.repo,repo_name:t.repo,public_url:t.url},state:e[0],checked_at:at,reason:e[1],git:g,build:b,probe_version:'git-project-v2'};
 }
-export async function collect(repoRoot:string,home:string) {
- const services:Service[]=[];for(const t of httpTargets)services.push(await httpProbe(t));for(const t of units)services.push(await unitProbe(t,home));for(const port of [21115,21116,21117])services.push(await tcpProbe(port));
- let at=new Date().toISOString();const adapt=await command('/usr/local/lib/caddy/caddy',['adapt','--config','/etc/caddy/Caddyfile','--adapter','caddyfile'],{home,discardStdout:true});const [caddy,showResult]=adapt.exitCode===0?await show('caddy.service',['ActiveState','Result','ActiveEnterTimestamp','ExecReload'],home):[null,null];services.push(result('caddy-config','Caddy configuration','Host infrastructure','caddy',evaluateCaddy(adapt,caddy),at,adapt.durationMs+(showResult?.durationMs??0),'caddy-v2'));
- at=new Date().toISOString();const [ddns,d]=await show('cloudflare-ddns.service',['LoadState','ActiveState','Result','ExecMainStatus','ExecMainExitTimestamp'],home);services.push(result('cloudflare-ddns-update','Cloudflare DDNS','Host infrastructure','cloudflare-ddns',ddns?evaluateDdns(await completedFacts('cloudflare-ddns.service',ddns)):['unknown','Cloudflare DDNS status unavailable'],at,d.durationMs,'cloudflare-ddns-v2'));
- at=new Date().toISOString();const disk=await command('/usr/bin/df',['--output=pcent,avail','/'],{home});services.push(result('root-disk','Root filesystem','Host capacity','disk',disk.exitCode===0?evaluateDisk(disk.stdout):['unknown','root filesystem usage unavailable'],at,disk.durationMs,'disk-v1'));
- services.push(await memoryProbe());
- for (const host of certificateHosts()) services.push(await certificateProbe(host));
- const size = await command('/usr/bin/du', ['-skx', '--', '/home/sawyer/github/ubuntu-vm-backup/.git'], {home});
- services.push(result('backup-repository-growth','Backup repository size','Host capacity','capacity',evaluateBackupSize(size),new Date().toISOString(),null,'growth-v2'));
- const projectResults:Project[]=[];for(const t of projects(repoRoot))projectResults.push(await gitProbe(t,home));return snapshot(services,projectResults);
+/** The probes `collect()` runs; tests replace them to simulate an outage without waiting it out. */
+export interface Probes {
+ http(t: HttpTarget): Promise<Service>;
+ tcp(port: number): Promise<Service>;
+ certificate(host: string): Promise<Service>;
+ host(repoRoot: string, home: string): Promise<HostChecks>;
+ git(t: ProjectTarget, home: string): Promise<Project>;
+}
+export interface HostChecks { units: Service[]; infrastructure: Service[]; backupSize: Service }
+
+/** Network probes in flight at once (HTTP, TCP and certificates), and repositories. */
+export const networkLimit = 8;
+export const repositoryLimit = 4;
+export const tcpPorts = [21115, 21116, 21117];
+
+/** Local host evidence, in order: units, Caddy, DDNS, disk, memory and the backup repository's size. */
+async function hostChecks(repoRoot: string, home: string): Promise<HostChecks> {
+ const unitServices = await unitChecks(units, home);
+ const infrastructure: Service[] = [];
+ let at=new Date().toISOString();const adapt=await command('/usr/local/lib/caddy/caddy',['adapt','--config','/etc/caddy/Caddyfile','--adapter','caddyfile'],{home,discardStdout:true});const [caddy,showResult]=adapt.exitCode===0?await show('caddy.service',['ActiveState','Result','ActiveEnterTimestamp','ExecReload'],home):[null,null];infrastructure.push(result('caddy-config','Caddy configuration','Host infrastructure','caddy',evaluateCaddy(adapt,caddy),at,adapt.durationMs+(showResult?.durationMs??0),'caddy-v2'));
+ at=new Date().toISOString();const [ddns,d]=await show('cloudflare-ddns.service',['LoadState','ActiveState','Result','ExecMainStatus','ExecMainExitTimestamp'],home);infrastructure.push(result('cloudflare-ddns-update','Cloudflare DDNS','Host infrastructure','cloudflare-ddns',ddns?evaluateDdns(await completedFacts('cloudflare-ddns.service',ddns)):['unknown','Cloudflare DDNS status unavailable'],at,d.durationMs,'cloudflare-ddns-v2'));
+ at=new Date().toISOString();const disk=await command('/usr/bin/df',['--output=pcent,avail','/'],{home});infrastructure.push(result('root-disk','Root filesystem','Host capacity','disk',disk.exitCode===0?evaluateDisk(disk.stdout):['unknown','root filesystem usage unavailable'],at,disk.durationMs,'disk-v1'));
+ infrastructure.push(await memoryProbe());
+ const size = await command('/usr/bin/du', ['-skx', '--', backupRepository(repoRoot)], {home});
+ const backupSize = result('backup-repository-growth','Backup repository size','Host capacity','capacity',evaluateBackupSize(size),new Date().toISOString(),null,'growth-v2');
+ return {units: unitServices, infrastructure, backupSize};
+}
+
+/** The backup repository's Git storage, under the configured repository root. */
+export const backupRepository = (repoRoot: string): string => repoRoot + '/ubuntu-vm-backup/.git';
+
+const defaultProbes: Probes = {
+ http: t => httpProbe(t),
+ tcp: port => tcpProbe(port),
+ certificate: host => certificateProbe(host),
+ host: hostChecks,
+ git: gitProbe,
+};
+
+/**
+ * One collector pass. Three lanes run side by side: network probes (at most
+ * `networkLimit` in flight), local host evidence in order, and repositories (at
+ * most `repositoryLimit` in flight, each repository's git calls in order). Each
+ * probe keeps its own deadline and measures its own latency. Services are
+ * assembled in the sequential collector's order before `snapshot()` sorts them.
+ */
+export async function collect(repoRoot: string, home: string, probes: Probes = defaultProbes) {
+ const hosts = certificateHosts();
+ const network: (() => Promise<Service>)[] = [
+  ...httpTargets.map(t => () => probes.http(t)),
+  ...tcpPorts.map(port => () => probes.tcp(port)),
+  ...hosts.map(host => () => probes.certificate(host)),
+ ];
+ const [networkResults, host, projectResults] = await Promise.all([
+  mapLimit(network, networkLimit, run => run()),
+  probes.host(repoRoot, home),
+  mapLimit(projects(repoRoot), repositoryLimit, t => probes.git(t, home)),
+ ]);
+ const http = networkResults.slice(0, httpTargets.length);
+ const tcp = networkResults.slice(httpTargets.length, httpTargets.length + tcpPorts.length);
+ const certificates = networkResults.slice(httpTargets.length + tcpPorts.length);
+ const services = [...http, ...host.units, ...tcp, ...host.infrastructure, ...certificates, host.backupSize];
+ return snapshot(services, projectResults);
 }
 
 export function evaluateBackupSize(size: CommandResult): Evaluation {

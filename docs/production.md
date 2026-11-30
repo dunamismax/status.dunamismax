@@ -187,7 +187,15 @@ and the two-byte Windows executable signature. It requests only the first two by
 Successful completion must be within 26 hours for daily jobs, eight days for the
 weekly builder, 32 days for Day by Word's monthly restore check, 37 days for the monthly
 off-site media verification (first Sunday of the month), 30 minutes for
-DDNS and 15 minutes for the collector. Enabled
+DDNS and 15 minutes for the collector. The collector's own check,
+`collector-run`, reports the previous run rather than its own unit, which is
+always `activating` while a scheduled run executes: each run that finishes
+everything (snapshot, retention, heartbeat and alerts) writes the time in unix
+seconds to `last-completed-run` in its state directory
+(`/var/lib/status-dunamismax-collector/`), and the next run reads it. Within 15
+minutes it is operational ("previous run completed N minutes ago"), later it is
+degraded, and with no record or an unreadable one it is unknown. A dry run
+writes nothing. Enabled
 or active timers alone never prove backup freshness. Root-owned completion
 markers in `/var/lib/ops-success` survive reboot (every backup and
 restore-check job writes one since 2026-11-21); ExecStartPost records them only
@@ -199,7 +207,8 @@ Root disk warns at 80% and fails at 90%; available RAM warns below 10% and fails
 below 5%, or memory full-stall PSI avg60 reaches 2%/10%. Cached RAM alone is not
 pressure. Certificates warn with less than 21 days remaining and fail below seven.
 Backup Git storage warns at 5 GiB and fails at 10 GiB. The collector runs a bounded
-read-only `du -skx` of the fixed backup `.git` directory using its existing access.
+read-only `du -skx` of `ubuntu-vm-backup/.git` under the configured repository root
+(`STATUS_REPO_ROOT`) using its existing access.
 Failed, partial, timed-out or invalid measurements are unknown. The former size
 marker is tied to job completion and is no longer read. The backup job check still
 uses its existing systemd result and success marker to report backup delivery health.

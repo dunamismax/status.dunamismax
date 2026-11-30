@@ -4,7 +4,7 @@ import { mkdir, lstat } from 'node:fs/promises';
 import { database } from '../lib/db.js';
 import { config } from '../lib/config.js';
 import { timestamp, type Deployment } from '../lib/model.js';
-import { collect } from './probes.js';
+import { collect, recordCompletedRun } from './probes.js';
 import { recordSnapshot, recordDeployment, sendAlerts, prune } from './writer.js';
 import { heartbeat, testAlert } from './alerts.js';
 export function deployment(args:string[],env:NodeJS.ProcessEnv=process.env):Deployment {
@@ -39,7 +39,8 @@ export async function main(args:string[]) {
   if(mode==='record-deployment'){await recordDeployment(db,deployment(args.slice(1)));console.log('recorded deployment');return;}
   const {rows}=await db.query<{locked:boolean}>('SELECT pg_try_advisory_lock(193701,1) AS locked');if(!rows[0]?.locked)throw new Error('Collector already running');
   try {
-   const s = await collect(c.repoRoot, await childHome());
+   const home = await childHome();
+   const s = await collect(c.repoRoot, home);
    await recordSnapshot(db,s);
    const pruned = await prune(db,c.retention);
    const quiet = args.includes('--no-notify');
@@ -54,6 +55,8 @@ export async function main(args:string[]) {
     }
    }
    const sent = quiet ? 0 : await sendAlerts(db,s,c);
+   // Only a run that finished everything counts as completed for the next run's collector-run check.
+   await recordCompletedRun(home);
    console.log(`stored snapshot: overall=${s.overall_state} services=${s.services.length} projects=${s.projects.length} alerts_sent=${sent} heartbeat=${heartbeatStatus} pruned_check_runs=${pruned}`);
   }
   finally{await db.query('SELECT pg_advisory_unlock(193701,1)');}

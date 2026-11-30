@@ -9,6 +9,8 @@ import { readiness } from '../src/lib/web.js';
 import { handle } from './web.js';
 import { DailyHistory, Shared, type Source } from '../src/lib/source.js';
 import { command } from '../src/collector/command.js';
+import { collect, factsFromShow, unitBlocks, factsFor, evaluatePreviousRun, recordCompletedRun, readRunRecord, unitChecks, backupRepository, networkLimit, repositoryLimit, tcpPorts, type Probes } from '../src/collector/probes.js';
+import { mapLimit } from '../src/collector/limit.js';
 import { evaluateMemory,evaluateCertificate,evaluateHttp,evaluateUnit,evaluateCaddy,evaluateDdns,evaluateDisk,evaluateGit,deployedNote,deployedRevision,buildProgress,httpProbe,parseFacts,evaluateBackupSize } from '../src/collector/probes.js';
 import { httpTargets, units, projects, redirectHosts, certificateHosts } from '../src/collector/inventory.js';
 import { cfromthegroundupHealth, contractHealth, plainOk, rivermindHealth } from '../src/collector/http-evidence.js';
@@ -454,4 +456,111 @@ test('history shares in-flight reads, keeps today until a new snapshot or day, a
  assert.deepEqual(await Promise.all([shared.get('a', async () => ++loads), shared.get('a', async () => ++loads)]), [1, 1]);
  await assert.rejects(shared.get('b', async () => { loads++; throw new Error('no'); }));
  assert.equal(await shared.get('b', async () => ++loads), 3);
+});
+
+test('mapLimit keeps input order and never exceeds its limit', async () => {
+ let inFlight = 0, most = 0;
+ const delays = [30, 5, 20, 1, 15, 2, 25, 3, 10];
+ const out = await mapLimit(delays, 3, async ms => {
+  inFlight++;
+  most = Math.max(most, inFlight);
+  await new Promise(resolve => setTimeout(resolve, ms));
+  inFlight--;
+  return ms * 2;
+ });
+ assert.deepEqual(out, delays.map(ms => ms * 2));
+ assert.equal(most, 3);
+ assert.deepEqual(await mapLimit([], 4, async () => 1), []);
+ await assert.rejects(mapLimit([1], 0, async v => v), /positive integer/);
+});
+
+test('a run in which every network probe times out finishes inside its bound', async () => {
+ // Each fake probe takes `slow` ms, standing in for its five-second deadline.
+ const slow = 40;
+ let inFlight = 0, most = 0, networkCalls = 0;
+ const wait = async <T>(value: T): Promise<T> => {
+  inFlight++;
+  networkCalls++;
+  most = Math.max(most, inFlight);
+  await new Promise(resolve => setTimeout(resolve, slow));
+  inFlight--;
+  return value;
+ };
+ const down = (id: string) => service('down', id);
+ let repoInFlight = 0, repoMost = 0;
+ const probes: Probes = {
+  http: t => wait(down(t.id)),
+  tcp: port => wait(down('rustdesk-tcp-' + port)),
+  certificate: host => wait(down('certificate-' + host)),
+  host: async () => ({units: units.map(t => service('operational', t.id)), infrastructure: [service('operational', 'root-disk')], backupSize: service('operational', 'backup-repository-growth')}),
+  git: async t => {
+   repoInFlight++;
+   repoMost = Math.max(repoMost, repoInFlight);
+   await new Promise(resolve => setTimeout(resolve, slow));
+   repoInFlight--;
+   return project('operational', t.id);
+  },
+ };
+ const started = performance.now();
+ const s = await collect('/repos', '/tmp', probes);
+ const elapsed = performance.now() - started;
+ const count = httpTargets.length + tcpPorts.length + certificateHosts().length;
+ assert.equal(networkCalls, count);
+ assert.equal(most, networkLimit);
+ assert.equal(repoMost, repositoryLimit);
+ // In order these would take count * slow; the lanes take about ceil(count / limit) * slow.
+ const bound = (Math.ceil(count / networkLimit) + 2) * slow;
+ assert.ok(elapsed < bound, `took ${Math.round(elapsed)} ms, bound ${bound} ms`);
+ assert.ok(bound < count * slow / 2);
+ assert.equal(s.services.length, count + units.length + 2);
+ assert.equal(s.projects.length, projects('/repos').length);
+ assert.equal(s.overall_state, 'down');
+});
+
+test('batched systemctl show: blocks by Id or alias, a missing unit, failed or truncated output', () => {
+ const ok = {exitCode: 0, stderr: '', durationMs: 4, timedOut: false, truncated: false};
+ const stdout = 'Id=ssh.socket\nNames=ssh.socket\nLoadState=loaded\nActiveState=active\n\nId=real.service\nNames=real.service alias.service\nLoadState=loaded\nActiveState=failed\nResult=exit-code\n\nId=nonexistent.service\nNames=nonexistent.service\nLoadState=not-found\nActiveState=inactive\nExecMainExitTimestamp=\n';
+ assert.equal(unitBlocks(stdout).length, 3);
+ assert.equal(factsFor(unitBlocks(stdout), 'alias.service')?.Id, 'real.service');
+ const facts = factsFromShow({...ok, stdout}, ['ssh.socket', 'alias.service', 'nonexistent.service', 'absent.service']);
+ assert.equal(facts.get('ssh.socket')?.ActiveState, 'active');
+ assert.equal(facts.get('alias.service')?.ActiveState, 'failed');
+ assert.equal(facts.get('nonexistent.service')?.LoadState, 'not-found');
+ assert.equal(facts.has('absent.service'), false);
+ // The same facts give the same evaluation as one call per unit did.
+ assert.deepEqual(evaluateUnit({id: 'r', unit: 'real.service', group: 'g'}, facts.get('alias.service')!), ['down', 'unit failed']);
+ assert.deepEqual(evaluateUnit({id: 'n', unit: 'nonexistent.service', group: 'g'}, facts.get('nonexistent.service')!), ['unknown', 'unit is not loaded']);
+ for (const bad of [{...ok, stdout, exitCode: 1}, {...ok, stdout, exitCode: null, truncated: true}, {...ok, stdout, exitCode: null, timedOut: true}]) assert.equal(factsFromShow(bad, ['ssh.socket']).size, 0);
+});
+
+test('collector-run reads the previous completed run, never the one in progress', async () => {
+ const t = Date.parse('2026-11-30T12:00:00Z');
+ const seconds = (ms: number) => String(Math.floor(ms / 1000));
+ assert.deepEqual(evaluatePreviousRun(seconds(t - 4 * 60000), 15, t), ['operational', 'previous run completed 4 minutes ago']);
+ assert.deepEqual(evaluatePreviousRun(seconds(t - 60000) + '\n', 15, t), ['operational', 'previous run completed 1 minute ago']);
+ assert.deepEqual(evaluatePreviousRun(seconds(t - 20 * 60000), 15, t), ['degraded', 'previous run completed 20 minutes ago; a run is overdue']);
+ assert.deepEqual(evaluatePreviousRun(null, 15, t), ['unknown', 'no completed collector run is recorded yet']);
+ for (const bad of ['', 'yesterday', '12345', seconds(t) + 'x']) assert.deepEqual(evaluatePreviousRun(bad, 15, t), ['unknown', 'the completed run record is unreadable']);
+ assert.equal(evaluatePreviousRun(seconds(t + 3600000), 15, t)[0], 'unknown');
+ const home = await mkdtemp(join(tmpdir(), 'status-run-record-'));
+ try {
+  const target = units.find(u => u.id === 'collector-run')!;
+  assert.equal(target.previousRun, true);
+  assert.equal((await unitChecks([target], home))[0]?.check.state, 'unknown');
+  await recordCompletedRun(home);
+  assert.match((await readRunRecord(home)) ?? '', /^\d{10}\n$/);
+  const [check] = await unitChecks([target], home);
+  assert.equal(check?.check.state, 'operational');
+  assert.equal(check?.target.id, 'collector-run');
+  assert.equal(check?.target.name, 'status-dunamismax-collector.service');
+  assert.equal(check?.target.group, 'Application services');
+  assert.match(check?.check.reason ?? '', /^previous run completed 0 minutes ago$/);
+ } finally {
+  await rm(home, {recursive: true, force: true});
+ }
+});
+
+test('the backup repository is measured under the configured repository root', () => {
+ assert.equal(backupRepository('/srv/repos'), '/srv/repos/ubuntu-vm-backup/.git');
+ assert.equal(backupRepository(config({}).repoRoot), '/home/sawyer/github/ubuntu-vm-backup/.git');
 });
