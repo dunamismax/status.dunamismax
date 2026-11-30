@@ -1258,10 +1258,17 @@ formatting diff never hides a logic change.
   (`Promise.all`), as the `/incidents` page already does. Response unchanged.
   Evidence (2026-11-30): a built-server test with slow fake reads sees both
   in flight at once and the same `{incidents, maintenance}` body.
-- [ ] One `<h1>` per page. `Section.svelte` always renders an `<h1>` and the
+- [x] One `<h1>` per page. `Section.svelte` always renders an `<h1>` and the
   first-section spacing, so `/incidents` has two and `/operator` three. Later
   sections use `<h2>`; a test on the built pages asserts one `<h1>` on every
   route.
+  Evidence (2026-11-30): `Section` takes `first` (default true): the first
+  section renders the `<h1>` and `first-section`, later ones an `<h2>` and
+  the normal 2 rem section spacing. `/incidents` and `/operator` pass
+  `first={false}` for their later sections. A built-server test counts one
+  `<h1>` on `/`, `/services`, `/projects`, `/incidents`, `/deployments`,
+  `/operator` (with a token) and the 404 page. The same test also covers the
+  incidents API item above.
 - [ ] `src/app.css` has one components block. It now stacks the pre-redesign
   rules (lines 49 to 892) under the Phase 3.2 overrides (895 to 1409), which
   is how the 375 px overflow fixed in 3.4 got in. Merge them, resolve each

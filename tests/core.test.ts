@@ -643,3 +643,25 @@ test('a failed command logs which kind of failure it was, in fixed words', async
   await rm(home, {recursive: true, force: true});
  }
 });
+
+test('every page has exactly one h1, and the incidents API reads both models together', async () => {
+ const enabled = config({STATUS_OPERATOR_TOKEN: 'a'.repeat(32)});
+ const auth = {headers: {Authorization: 'Bearer ' + 'a'.repeat(32)}};
+ for (const path of ['/', '/services', '/projects', '/incidents', '/deployments', '/operator', '/nope']) {
+  const text = await (await handle(request(path, path === '/operator' ? auth : {}), source, enabled, now)).text();
+  assert.equal(text.match(/<h1[\s>]/g)?.length, 1, `${path} has one h1`);
+ }
+ const incidents = await (await handle(request('/incidents'), source, c, now)).text();
+ assert.match(incidents, /<h2>Maintenance<\/h2>/);
+ let inFlight = 0, most = 0;
+ const slow = async <T>(value: T): Promise<T> => {
+  inFlight++;
+  most = Math.max(most, inFlight);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  inFlight--;
+  return value;
+ };
+ const r = await handle(request('/api/incidents.json'), {...source, incidents: () => slow([]), maintenance: () => slow([])}, c, now);
+ assert.deepEqual(await r.json(), {incidents: [], maintenance: []});
+ assert.equal(most, 2);
+});
