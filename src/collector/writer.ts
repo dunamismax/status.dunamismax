@@ -21,9 +21,11 @@ export async function recordSnapshot(db:pg.PoolClient,s:Snapshot){
 /** Caller holds the collector's advisory session lock across selection, delivery and recording. */
 export async function sendAlerts(db:pg.PoolClient,s:Snapshot,c:Config,send:(url:string,a:Alert)=>Promise<void>=(url,a)=>notify(url,a,c.webhookFormat)):Promise<number>{
  if(!c.webhook)return 0;let sent=0;const q=orm(db),a_=alertNotifications;
- const candidates=alerts(s);
+ const candidates=alerts(s,c.alertProjects);
+ const services=s.services.map(v=>({id:v.target.id,name:v.target.name,state:v.check.state,at:v.check.checked_at}));
+ const repositories=c.alertProjects?s.projects.map(v=>({id:v.target.id,name:v.target.name,state:v.state,at:v.checked_at})):[];
  // Recovery is sent only for a target with an actually delivered failure.
- for(const v of [...s.services.map(v=>({id:v.target.id,name:v.target.name,state:v.check.state,at:v.check.checked_at})),...s.projects.map(v=>({id:v.target.id,name:v.target.name,state:v.state,at:v.checked_at}))]){
+ for(const v of [...services,...repositories]){
   if(v.state!=='operational')continue;
   const rows=await q.select({observed_state:a_.observed_state}).from(a_).where(eq(a_.target_id,v.id)).orderBy(desc(a_.id)).limit(1);
   if(rows[0]&&rows[0].observed_state!=='operational')candidates.push({dedup_key:`recovery:${v.id}:operational`,target_id:v.id,target_name:v.name,severity:'warning',state:'operational',observed_at:v.at,title:`${v.name} recovered`,public_summary:`${v.name} recovered: checks are operational`});

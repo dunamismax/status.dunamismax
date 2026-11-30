@@ -21,9 +21,19 @@ function webhookFormat(env: NodeJS.ProcessEnv): WebhookFormat {
   if (raw === 'discord') return 'discord';
   throw new Error('Invalid STATUS_ALERT_WEBHOOK_FORMAT');
 }
+/**
+ * Whether repository checkouts (dirty, ahead, behind) send alerts. Off unless
+ * switched on (Q-4): a checkout that is merely behind is not an outage.
+ */
+function alertProjects(env: NodeJS.ProcessEnv): boolean {
+  const raw = env.STATUS_ALERT_PROJECTS?.trim();
+  if (!raw || raw === 'off') return false;
+  if (raw === 'on') return true;
+  throw new Error('Invalid STATUS_ALERT_PROJECTS');
+}
 export function config(env: NodeJS.ProcessEnv = process.env) {
   const token = env.STATUS_OPERATOR_TOKEN?.trim() || null;
   if (token && Buffer.byteLength(token)<32) throw new Error('Operator token is too short');
-  return { token, webhook: deliveryUrl(env,'STATUS_ALERT_WEBHOOK_URL'), webhookFormat: webhookFormat(env), heartbeat: deliveryUrl(env,'STATUS_HEARTBEAT_URL'), stale: integer(env,'STATUS_STALE_AFTER_MINUTES',15,1,10080), retention: integer(env,'STATUS_RETENTION_DAYS',30,1,3650), repeat: integer(env,'STATUS_ALERT_REPEAT_AFTER_MINUTES',60,0,525600), confirmations: integer(env,'STATUS_ALERT_CONFIRMATIONS',2,1,10), maxAlerts: integer(env,'STATUS_ALERT_MAX_NOTIFICATIONS_PER_RUN',5,0,1000), repoRoot: env.STATUS_REPO_ROOT || '/home/sawyer/github' };
+  return { token, webhook: deliveryUrl(env,'STATUS_ALERT_WEBHOOK_URL'), webhookFormat: webhookFormat(env), alertProjects: alertProjects(env), heartbeat: deliveryUrl(env,'STATUS_HEARTBEAT_URL'), stale: integer(env,'STATUS_STALE_AFTER_MINUTES',15,1,10080), retention: integer(env,'STATUS_RETENTION_DAYS',30,1,3650), repeat: integer(env,'STATUS_ALERT_REPEAT_AFTER_MINUTES',60,0,525600), confirmations: integer(env,'STATUS_ALERT_CONFIRMATIONS',2,1,10), maxAlerts: integer(env,'STATUS_ALERT_MAX_NOTIFICATIONS_PER_RUN',5,0,1000), repoRoot: env.STATUS_REPO_ROOT || '/home/sawyer/github' };
 }
 export type Config = ReturnType<typeof config>;

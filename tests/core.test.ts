@@ -20,7 +20,7 @@ import { deployment } from '../src/collector/cli.js';
 import { canonical,normalize } from '../scripts/history.js';
 import { createServer } from 'node:http';
 const now=Date.parse('2026-10-22T10:00:00Z');
-import { service } from './fixtures.js';
+import { service, project } from './fixtures.js';
 const stored=snapshot([service()]);
 const source:Source={latest:async()=>stored,ping:async()=>{},incidents:async()=>[],maintenance:async()=>[],deployments:async()=>[],history:async()=>[]};
 const c=config({});
@@ -124,6 +124,19 @@ test('public probes check demo health and the two-byte installer download', asyn
   server.closeAllConnections();
   await new Promise<void>(resolve => server.close(() => resolve()));
  }
+});
+
+test('repository checkouts send alerts only when STATUS_ALERT_PROJECTS is on', () => {
+ assert.equal(config({}).alertProjects, false);
+ assert.equal(config({STATUS_ALERT_PROJECTS:'off'}).alertProjects, false);
+ assert.equal(config({STATUS_ALERT_PROJECTS:' on '}).alertProjects, true);
+ assert.throws(() => config({STATUS_ALERT_PROJECTS:'yes'}), {message:'Invalid STATUS_ALERT_PROJECTS'});
+ const behind = snapshot([service('down', 'site')], [project('degraded', 'checkout')]);
+ // The repository still counts toward the rollup either way.
+ assert.equal(snapshot([service('operational', 'site')], [project('degraded', 'checkout')]).overall_state, 'degraded');
+ assert.deepEqual(alerts(behind).map(a => a.dedup_key), ['service:site:down']);
+ assert.deepEqual(alerts(behind, false).map(a => a.dedup_key), ['service:site:down']);
+ assert.deepEqual(alerts(behind, true).map(a => a.dedup_key), ['service:site:down', 'project:checkout:degraded']);
 });
 
 test('the Discord format sends one message that cannot mention anyone', async () => {

@@ -1,9 +1,22 @@
 import type { Snapshot, State } from '../lib/model.js';
 import type { WebhookFormat } from '../lib/config.js';
 export interface Alert {dedup_key:string;target_id:string;target_name:string;severity:'critical'|'warning';state:State;observed_at:string;title:string;public_summary:string}
-export function alerts(s:Snapshot):Alert[]{
- const candidates=[...s.services.map(v=>({kind:'service',id:v.target.id,name:v.target.name,...v.check})),...s.projects.map(v=>({kind:'project',id:v.target.id,name:v.target.name,...v}))];
- return candidates.flatMap(v=>v.state==='operational'||v.state==='maintenance'?[]:[{dedup_key:`${v.kind}:${v.id}:${v.state}`,target_id:v.id,target_name:v.name,severity:v.state==='down'?'critical' as const:'warning' as const,state:v.state,observed_at:v.checked_at,title:`${v.name} is ${v.state}`,public_summary:`${v.name} is ${v.state}: ${v.reason}`}]).sort((a,b)=>Number(b.severity==='critical')-Number(a.severity==='critical')||a.target_name.localeCompare(b.target_name));
+/** Alert candidates for a snapshot. Repository checkouts are included only when `projects` is true (STATUS_ALERT_PROJECTS). */
+export function alerts(s:Snapshot,projects=false):Alert[]{
+ const services=s.services.map(v=>({kind:'service',id:v.target.id,name:v.target.name,...v.check}));
+ const repositories=projects?s.projects.map(v=>({kind:'project',id:v.target.id,name:v.target.name,...v})):[];
+ const failing=[...services,...repositories].filter(v=>v.state!=='operational'&&v.state!=='maintenance');
+ const candidates=failing.map(v=>({
+  dedup_key:`${v.kind}:${v.id}:${v.state}`,
+  target_id:v.id,
+  target_name:v.name,
+  severity:v.state==='down'?'critical' as const:'warning' as const,
+  state:v.state,
+  observed_at:v.checked_at,
+  title:`${v.name} is ${v.state}`,
+  public_summary:`${v.name} is ${v.state}: ${v.reason}`,
+ }));
+ return candidates.sort((a,b)=>Number(b.severity==='critical')-Number(a.severity==='critical')||a.target_name.localeCompare(b.target_name));
 }
 export function webhookPayload(a:Alert){return {source:'status.dunamismax.com',severity:a.severity,state:a.state,target_id:a.target_id,target_name:a.target_name,title:a.title,public_summary:a.public_summary,observed_at:a.observed_at};}
 /** Discord incoming-webhook shape: one message, and no mention can fire whatever a name contains. */

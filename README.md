@@ -135,7 +135,10 @@ and maintenance and operational are silent. A failure or recovery is delivered
 only after two matching observations within 20 minutes, with a 60-minute repeat
 window and at most five deliveries per run. A failed delivery fails the run and
 is retried later. Alerts are POSTed as the collector's own JSON or, with
-`STATUS_ALERT_WEBHOOK_FORMAT=discord`, as a Discord message. An optional
+`STATUS_ALERT_WEBHOOK_FORMAT=discord`, as a Discord message. Repository
+checkouts that are dirty, ahead or behind show on every page and count toward
+`overall_state`, but send alerts only with `STATUS_ALERT_PROJECTS=on`; the
+default is `off`. An optional
 heartbeat to an off-site dead-man receiver follows each successful run. No delivery destination is configured yet
 ([setup and tests](docs/production.md#offsite-alerts-and-heartbeat)).
 

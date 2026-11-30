@@ -10,7 +10,7 @@ import { snapshot } from '../src/lib/model.js';
 import { recordSnapshot,recordDeployment,sendAlerts,prune } from '../src/collector/writer.js';
 import { PostgresSource } from '../src/lib/source.js';
 import { estDay, type DailyCount } from '../src/lib/model.js';
-import { service as fixtureService } from './fixtures.js';
+import { service as fixtureService, project } from './fixtures.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { desc } from 'drizzle-orm';
 import { migrate } from '../src/db/migrate.js';
@@ -40,6 +40,15 @@ test('isolated PostgreSQL: schema, privileges, transactions, history, alert supp
   pending=snapshot([service('down','hysteresis')]);await recordSnapshot(db,pending);assert.equal(await sendAlerts(db,pending,confirming,sink),1);
   pending=snapshot([service('operational','hysteresis')]);await recordSnapshot(db,pending);assert.equal(await sendAlerts(db,pending,confirming,sink),0);
   pending=snapshot([service('operational','hysteresis')]);await recordSnapshot(db,pending);assert.equal(await sendAlerts(db,pending,confirming,sink),1);
+  // Repository checkouts alert only when switched on (STATUS_ALERT_PROJECTS, Q-4); recovery follows the same switch.
+  const quietRepos=config({STATUS_ALERT_WEBHOOK_URL:'http://127.0.0.1/never-called',STATUS_ALERT_CONFIRMATIONS:'1'}),loudRepos=config({STATUS_ALERT_WEBHOOK_URL:'http://127.0.0.1/never-called',STATUS_ALERT_CONFIRMATIONS:'1',STATUS_ALERT_PROJECTS:'on'});
+  const repoSent:string[]=[];const repoSink=async(_url:string,a:{dedup_key:string})=>{repoSent.push(a.dedup_key);};
+  let repo=snapshot([],[project('degraded','checkout')]);await recordSnapshot(db,repo);
+  assert.equal(await sendAlerts(db,repo,quietRepos,repoSink),0);assert.deepEqual(repoSent,[]);
+  assert.equal(await sendAlerts(db,repo,loudRepos,repoSink),1);assert.deepEqual(repoSent,['project:checkout:degraded']);
+  repo=snapshot([],[project('operational','checkout')]);await recordSnapshot(db,repo);
+  assert.equal(await sendAlerts(db,repo,quietRepos,repoSink),0);
+  assert.equal(await sendAlerts(db,repo,loudRepos,repoSink),1);assert.deepEqual(repoSent,['project:checkout:degraded','recovery:checkout:operational']);
   // Daily history: the web role aggregates rollups by EST day; completed days come from the cache.
   const byDay=(rows:DailyCount[],id:string)=>Object.fromEntries(rows.filter(r=>r.target_id===id).map(r=>[r.day+':'+r.state,r.samples]));
   const today=estDay(Date.now()),expected={[today+':down']:2,[today+':operational']:2};

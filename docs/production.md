@@ -232,6 +232,15 @@ severity and the time, with `allowed_mentions` empty so no name can ping
 anyone. The default, `json`, is the payload above; any other value stops the
 collector at startup with `Invalid STATUS_ALERT_WEBHOOK_FORMAT`.
 
+Repository checkouts send alerts only when `STATUS_ALERT_PROJECTS=on` is set
+(the owner's answer to Q-4, 2026-11-30). The default, `off`, leaves them out of
+both the failure pass and the recovery pass, so a checkout that is dirty, ahead
+or behind never reaches the alert channel; it still shows on every page, in the
+API and in `overall_state`. Service alerts are the same either way. Any other
+value stops the collector at startup with `Invalid STATUS_ALERT_PROJECTS`.
+Production leaves it unset. A repository failure delivered while the setting was
+`on` gets no recovery message after it is switched off.
+
 The heartbeat is a `GET` to an independent dead-man receiver after the collector
 stores a snapshot and completes retention. A backup failure can still produce a
 heartbeat. A heartbeat request failure is logged separately and does not block

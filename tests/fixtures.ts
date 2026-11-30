@@ -1,2 +1,4 @@
-import type { Service } from '../src/lib/model.js';
+import type { Project, Service } from '../src/lib/model.js';
 export const service=(state:Service['check']['state']='operational',id='test'):Service=>({target:{id,name:id,group:'Tests',public_url:'',probe_url:'',expected_status:0},check:{target_id:id,check_kind:'test',state,checked_at:'2026-10-22T10:00:00Z',latency_ms:1,reason:'public safe reason',probe_version:'test-v1'}});
+/** A repository checkout in a given state; `checked_at` is now, so alert confirmation can see it. */
+export const project=(state:Project['state']='operational',id='repo'):Project=>({target:{id,name:id,repo_name:id,public_url:null},state,checked_at:new Date().toISOString(),reason:state==='operational'?'working checkout is current':'working checkout is 1 behind upstream',git:{branch:'main',upstream:'origin/main',ahead:0,behind:state==='operational'?0:1,dirty:false,latest_commit_age_days:0,remote_reachable:null},build:null,probe_version:'git-project-v2'});

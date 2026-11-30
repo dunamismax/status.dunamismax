@@ -464,7 +464,9 @@ or behind.
 
 - [ ] **Owner gate.** The owner approves the production URLs; they are installed
   under the same names in `/etc/web-apps/status_dunamismax/collector-settings.env`
-  (root, 0600) and nowhere else. The next scheduled run logs `heartbeat=sent` and the
+  (root, 0600) and nowhere else. `STATUS_ALERT_PROJECTS` stays unset there
+  (`off`, Q-4), so repository checkouts do not alert; set it to `on` only if
+  the owner asks. The next scheduled run logs `heartbeat=sent` and the
   receiver shows a recent ping.
 - [ ] README, `docs/production.md` and **Now** no longer say delivery is
   unconfigured, and record which variables are set (never their values).
@@ -974,7 +976,7 @@ warning every 60 minutes (D-11's repeat window) for as long as it lasts. On
 2026-11-21 the backup repository alone read degraded in 26 of its first 39
 checks with nothing wrong (see the ideas inbox).
 
-- [ ] Repository checks send alerts only when asked to (Q-4, decided by the
+- [x] Repository checks send alerts only when asked to (Q-4, decided by the
   owner on 2026-11-30). A
   collector setting, `STATUS_ALERT_PROJECTS` (`off` by default, `on`; any other
   value stops the collector at startup like `STATUS_ALERT_WEBHOOK_FORMAT`),
@@ -987,8 +989,17 @@ checks with nothing wrong (see the ideas inbox).
   test shows a degraded repository producing no delivery when off and one when
   on; `.env.example`, README and the alert section of `docs/production.md`
   name the setting.
-- [ ] Phase 2's steps say which value production uses, so the choice is made
+  Evidence (2026-11-30): `config().alertProjects`, `alerts(s, projects)` and
+  the recovery pass in `sendAlerts()` follow the setting; a core test covers
+  `off`, `on`, unset and the rejected `yes`, and that a degraded repository
+  still makes `overall_state` degraded; the database test shows a degraded
+  checkout sending nothing when off, one alert when on, and its recovery only
+  when on. `pnpm run check` clean; 34/34 tests in a disposable PostgreSQL 18
+  cluster on Node 26.13.1.
+- [x] Phase 2's steps say which value production uses, so the choice is made
   on purpose before 2.2 installs the production URLs.
+  Evidence: 2.2 says `STATUS_ALERT_PROJECTS` stays unset (`off`) in the
+  production settings unless the owner asks.
 
 ### 7.2 Collector run time during an outage
 
