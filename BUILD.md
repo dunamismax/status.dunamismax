@@ -11,12 +11,12 @@ a contract: see [Format contract](#format-contract).
 
 | | |
 | --- | --- |
-| **Current phase** | [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps): every repository change is done and pushed (7.1, 7.4 to 7.9, the code of 7.2 and 7.3); what is left needs the VM as root: the deployment (7.10) and the evidence that only production can give (7.2's trial as the collector account and run times, 7.3's first scheduled run, 7.4's `app.rollups` measurement). Phases 1, 3, 4, 5 and 6 are complete and deployed; Phase 2 waits on the owner's URLs |
-| **Next step** | **7.10**: the owner deploys `main` (`deploy/build.sh` as sawyer, then `sudo with-deploy-lock bash …/deploy/deploy.sh <commit>`); it applies the first migration after the baseline (`0001`, an index) and needs the checks listed under 7.10. In the same root session: 7.2's dry run as the collector account, the run times from the journal, 7.3's first scheduled run, and 7.4's `app.rollups` measurement. **2.1** still waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; 7.1 (repository alerts off by default) is done, so 2.2 is unblocked once they arrive. Open with the owner: Q-5, and whether the four repositories with uncommitted work also lose their rollback tooling (4.3) |
-| **In progress** | None. The repository is ahead of the live release; nothing in it is deployed yet. |
-| **Blockers** | Deployment and the root-only evidence need a session that can use sudo on the VM (sawyer's sudo asks for a password). Phase 2 waits on the two destination URLs from the owner. |
-| **Live site** | https://status.dunamismax.com serves release `d8f22fd` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-27 00:23 UTC with the contract deploy (3.9: two retired sites removed); `/healthz` reports that commit. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 92 services and 12 projects. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured. |
-| **`main`** | `d8f22fd` is deployed. `main` is ahead by Phase 7's code: repository alerts setting, collector lanes and batched unit reads, the previous-run record, `/healthz` evidence for four sites, failure kinds, history and alert query changes, migration `0001`, overview notices, chip links, history details, `/incidents.atom`, one `<h1>` per page and the merged stylesheet. `main` pushes to GitHub and Codeberg together. |
+| **Current phase** | [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps) is complete and deployed (`a89a05a`, 2026-11-30). Phases 1, 3, 4, 5 and 6 are complete and deployed. Only [Phase 2](#phase-2--live-alert-delivery) is open, and it waits on the owner |
+| **Next step** | **2.1** waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2), with `STATUS_ALERT_PROJECTS` left unset. Open with the owner: Q-5 (7.4 measured `rollups` at about 0.57 GB a year), and whether the four repositories with uncommitted work also lose their rollback tooling (4.3) |
+| **In progress** | None. |
+| **Blockers** | None. Phase 2 waits on the two destination URLs from the owner. |
+| **Live site** | https://status.dunamismax.com serves release `a89a05a` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-30 13:00 UTC with the contract deploy (Phase 7, migration `0001`); `/healthz` reports that commit. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 92 services and 12 projects in about 2 s, and `/incidents.atom` is live. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured, and repository alerts are off (`STATUS_ALERT_PROJECTS` unset) |
+| **`main`** | `a89a05a` is deployed; the commits after it change only this plan and its evidence. `main` pushes to GitHub and Codeberg together. |
 | **Last updated** | 2026-11-30 |
 
 ## How to work this file
@@ -113,7 +113,7 @@ Use each default until the owner decides otherwise.
 | 4 | Final cleanup: no rollback tooling, nothing from earlier stacks | Complete and deployed 2026-11-21 |
 | 5 | HSTS header from the Caddy fragment | Complete and deployed 2026-11-21 |
 | 6 | Host platform contract: pnpm, Node 26, fix-forward candidate deploys | Complete and deployed 2026-11-21 |
-| 7 | Review hardening: collector resilience, history reads, alert policy, evidence gaps, code health, overview improvements | Repository work done 2026-11-30; deployment and production evidence (7.10) left |
+| 7 | Review hardening: collector resilience, history reads, alert policy, evidence gaps, code health, overview improvements | Complete and deployed 2026-11-30 |
 
 ## Baseline · Migration to PostgreSQL
 
@@ -1032,7 +1032,7 @@ no alert, in exactly the case the service exists for.
   probe time, under half of running them in order, with exactly 8 network
   and 4 repository probes in flight. Worst case in `docs/architecture.md`:
   about 30 s for a full network outage, against 240 s.
-- [ ] Unit facts come from one `systemctl show` call for all units (or a few
+- [x] Unit facts come from one `systemctl show` call for all units (or a few
   bounded batches) instead of one process per unit, still through
   `src/collector/command.ts` with its deadline and output cap. Check the
   output format against the VM's systemd before relying on it (blocks
@@ -1053,14 +1053,18 @@ no alert, in exactly the case the service exists for.
   VM from a `git archive` of `5820464`, `collect --dry-run` with a scratch
   state directory: 92 services, all 50 batched units in the same state as
   the live release, `collector-run` unknown (no record yet) where the live
-  one read "one-shot is running". Remaining: that trial ran as sawyer, who
-  cannot switch to the collector account without a password; repeat it as
-  the collector account (`run-command.sh collect --dry-run`) in 7.10.
-- [ ] Record the run time before and after, from the journal on the VM
+  one read "one-shot is running". As the collector account after the 7.10
+  deploy (`run-command.sh collect --dry-run` on `a89a05a`, 2026-11-30 13:06
+  UTC): 92 services, and all 51 unit checks in the same state as the old
+  release's last snapshot (12:53:17 UTC, `d8f22fd`); every service
+  operational.
+- [x] Record the run time before and after, from the journal on the VM
   (healthy runs), in this step's evidence.
   Before (release `d8f22fd`, 2026-11-30 12:04 to 12:15 UTC): 3.0 to 3.1 s
   wall clock per scheduled run. The trial dry run of `5820464` took 2.2 s
-  (no database writes). Remaining: the scheduled runs' time after 7.10.
+  (no database writes). After (release `a89a05a`): the deploy's run took
+  1.80 s and the first scheduled run (13:05 UTC) 1.97 s wall clock, both
+  storing 92 services and 12 projects.
 
 ### 7.3 The collector's own run check
 
@@ -1072,7 +1076,7 @@ report that the previous run failed or was killed. Only a manual `--dry-run`
 outside the unit sees the real result. That is a check claiming evidence it
 does not have (D-2).
 
-- [ ] `collector-run` reports the previous run, not the one in progress. The
+- [x] `collector-run` reports the previous run, not the one in progress. The
   target ID, name and group stay. Suggested shape: after a snapshot is stored
   the collector writes the completion time to a file in its own state
   directory (the unit's `StateDirectory`; nothing else on the host changes),
@@ -1091,8 +1095,12 @@ does not have (D-2).
   it: operational within 15 minutes, degraded when overdue, unknown with no
   record or an unreadable one. Tests cover fresh, overdue, missing,
   malformed and future records and a write-then-read round trip; the
-  production and architecture docs describe it. Remaining: the deployment
-  (7.10) and its first scheduled run reading the deploy run's record.
+  production and architecture docs describe it. After 7.10 the deploy's
+  run (12:59:55 UTC) wrote `/var/lib/status-dunamismax-collector/
+  last-completed-run` (owned by the collector account, mode 0600), and the
+  first scheduled run (13:05:06 UTC) reported `collector-run` operational:
+  "previous run completed 5 minutes ago" (`collector`,
+  `collector-run-v1`).
 
 ### 7.4 History reads
 
@@ -1127,7 +1135,7 @@ services) although they change only when the collector stores a snapshot.
   rollup ID refreshing today only and a new day refreshing both. The
   import-graph test passes unchanged and the source still reads only
   `rollups`; the database suite's history assertions pass on the real query.
-- [ ] Measure `app.rollups` on the VM and record it here: row count, total
+- [x] Measure `app.rollups` on the VM and record it here: row count, total
   relation size, bytes per day over the last 30 days, and the size and
   duration of the nightly dump. Add a projection for one and three years
   against the root disk. Measurement only: retention stays as D-10 says until
@@ -1137,10 +1145,20 @@ services) although they change only when the collector stores a snapshot.
   39.1 s on 2026-11-30, and its compressed PostgreSQL archive grew from
   29.3 MB (2026-11-26) to 35.7 MB (2026-11-30), about 1.6 MB a day; 17 daily
   archives are kept (666 MB in the directory). The root disk is now 503 GB,
-  47% used (256 GB free). Remaining: the row count, total relation size and
-  bytes per day of `app.rollups` need a session as root or `postgres` on the
-  VM, which sawyer cannot open without a password; then the one- and
-  three-year projection.
+  47% used (256 GB free). As `postgres`, read-only, 2026-11-30 13:05 UTC:
+  `app.rollups` holds 27,614 rows (since 2026-08-17), 133 MB in total
+  (2.9 MB heap, 130 MB TOAST); the last 30 days added 7,918 rows and
+  46.5 MB of snapshot data, about 1.55 MB a day (5.9 kB a row). The whole
+  database is 556 MB, most of it `check_runs` (415 MB, 578k rows: a 30-day
+  window that pruning keeps steady). After this deploy the nightly
+  `status-dunamismax-backup` run took 44 s and wrote a 36.2 MB archive.
+  Projection at today's rate: `rollups` grows about 0.57 GB a year (about
+  0.7 GB after one year, 1.8 GB after three); each compressed archive grows
+  by about the same, so the 17 kept archives would hold about 10 GB after
+  one year and 31 GB after three, and the dump takes proportionally
+  longer. Against 254 GB free on the root disk that is no pressure; it is
+  the backup time and the archive copies, not the disk, that Q-5 would
+  change. Retention is unchanged (D-10).
 
 ### 7.5 Alert bookkeeping queries
 
@@ -1417,7 +1435,7 @@ outside the four models the web role already reads.
 
 ### 7.10 Deploy and observe
 
-- [ ] Deploy what 7.1 to 7.9 changed with `deploy/build.sh` and
+- [x] Deploy what 7.1 to 7.9 changed with `deploy/build.sh` and
   `deploy/deploy.sh`, in as many deployments as the work lands in, and run
   the production checks in AGENTS.md section 8. Before the deployment that
   carries 7.8, check that the Content-Security-Policy and the public smoke
@@ -1428,6 +1446,32 @@ outside the four models the web role already reads.
   the previous run; the collector's run time from the journal beside the
   figure recorded in 7.2; the public pages measured at 375 px; **Now**,
   README and the docs updated.
+  Evidence (2026-11-30): one deployment of `a89a05a`. `deploy/build.sh` as
+  sawyer (check, db:check, the full suite in a disposable PostgreSQL 18
+  cluster, build). `deploy.sh` under `with-deploy-lock` as root: staged;
+  pre-migration dump `pre-migrate-a89a05a….dump` (12:58 UTC); migrations
+  `adopted=none applied=0001_alert_notifications_target`, every-row
+  history digests unchanged, journal 2 of 2; candidate on 4400 reported the
+  commit with a working database and passed the smoke (including
+  `/incidents.atom` and its content type, under the same CSP); switched;
+  smoke on 4313 and on the public site; `web-live` reports Node 26.13.1, the
+  new release and state `current`; the Caddy fragment was unchanged, so not
+  applied; deployment recorded; `web-deploy` logged live at 13:00:00 UTC.
+  Production checks: `verify-permissions` as the web role (four reads, 13
+  denials); the web process runs under `--permission` with only `web.env`
+  and `app.env` and no collector credentials, webhook or heartbeat; the
+  collector has no supplementary groups; no env file in the release; both
+  timers scheduled; `/healthz` and `/readyz` ready; `/operator`, `/.env`,
+  source paths and unknown paths 404; POST 405; the API's fields and all 92
+  target IDs unchanged from the last snapshot of `d8f22fd`; HSTS and cache
+  policies passed in the public smoke; `status-dunamismax-backup` run by
+  hand at 13:06 UTC passed its isolated restore (`postgres-verify` PASS) of
+  the migrated database. The scheduled run at 13:05 stored the full
+  inventory (92 services, 12 projects, none missing) with `collector-run`
+  reading the previous run; run times are under 7.2. Live pages at 375 px:
+  one `<h1>` each, no sideways scroll on `/`, `/services`, `/projects`,
+  `/incidents` and `/deployments`, 72 chip links, 92 row and 12 card
+  anchors.
 
 ## Ideas inbox
 
@@ -1464,6 +1508,21 @@ changes scope, when you pick it up.
 
 Newest first. Keep eight.
 
+- **2026-11-30 · Phase 7 deployed (7.10).** Owner request: deploy with root
+  access to the VM. Built `a89a05a` as sawyer and deployed it with the
+  contract deploy at 13:00 UTC: migration `0001` applied once with history
+  digests unchanged, candidate, switch and smoke all passed; Caddy
+  untouched. Then the evidence only production could give: the collector
+  account's dry run read all 51 unit checks as the old release did; runs
+  take about 2 s (3.1 s before); the first scheduled run read the deploy
+  run's record ("previous run completed 5 minutes ago"); grants, env
+  separation, redaction, API shape and an isolated restore all passed; the
+  live pages hold at 375 px. Measured `app.rollups` for Q-5: 133 MB,
+  about 1.55 MB a day. A host backup and other sites' deploys by another
+  session shared the deploy lock meanwhile; my dry run waited its turn.
+  Phase 7 is complete; only Phase 2 is open, on the owner's URLs. The log
+  keeps eight, so the 6.1 entry (2026-11-21) left it; its evidence is under
+  6.1. Next: 2.1.
 - **2026-11-30 · Phase 7 in the repository.** Worked through every Phase 7
   step that the repository can finish, one commit each, with tests: 7.1
   (`STATUS_ALERT_PROJECTS`, off by default), 7.2's lanes and batched
@@ -1554,14 +1613,3 @@ Newest first. Keep eight.
   gained a Discord message format (`STATUS_ALERT_WEBHOOK_FORMAT=discord`) and
   four checks for the new off-site media backup jobs. All checks pass on Node
   26. Next: 2.1 once the owner supplies the two URLs.
-- **2026-11-21 · Host platform contract (6.1).** The owner adopted one
-  standard for every web project (D-14). This repository moved to pnpm 12.18.0
-  and Node 26.13.1 with baseline pins (SvelteKit, Svelte, Vite, adapter-node,
-  `pg` and the type packages upgraded), a contract `/healthz`, and the
-  contract's fix-forward deploy with a candidate check. The settings files
-  moved to `/etc/web-apps/status_dunamismax/`, content unchanged; alerting and
-  heartbeat settings are otherwise untouched. All checks pass on Node 26 and
-  `web-conformance` conforms. Deployed as `980d897` after the candidate check
-  caught Node 26 denying the network under `--permission` (fixed forward
-  with `--allow-net`). Next: alert delivery (2.1) when the owner names
-  destinations.
