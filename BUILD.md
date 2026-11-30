@@ -11,13 +11,13 @@ a contract: see [Format contract](#format-contract).
 
 | | |
 | --- | --- |
-| **Current phase** | [Phase 1 · SvelteKit 3, Svelte 5 and Tailwind CSS 4](#phase-1--sveltekit-3-svelte-5-and-tailwind-css-4): complete. [Phase 4](#phase-4--final-cleanup) (no rollback tooling, nothing from earlier stacks) is complete and deployed. [Phase 5](#phase-5--hsts) (an HSTS header, D-13) is complete and deployed. [Phase 6](#phase-6--host-platform-contract) (pnpm, Node 26 and fix-forward candidate deploys, D-14) is complete and deployed. [Phase 3](#phase-3--full-inventory-site-view-and-daily-history) is complete and deployed, including 3.5 (second reconciliation) and 3.6 (a retired unit removed from the inventory) and 3.7 (RiverMind Poker's health check reads the contract's JSON). 3.8 (third reconciliation: three unit checks, two database-aware health checks, deployed release named beside the checkout) and 3.9 (two retired sites removed from the inventory) are complete and deployed |
-| **Next step** | **2.1**: the owner supplies the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2). Open with the owner: whether the four repositories with uncommitted work also lose their rollback tooling (4.3; dunamismax.com lost its own in its M.5, 2026-11-21). |
+| **Current phase** | [Phase 1 · SvelteKit 3, Svelte 5 and Tailwind CSS 4](#phase-1--sveltekit-3-svelte-5-and-tailwind-css-4): complete. [Phase 4](#phase-4--final-cleanup) (no rollback tooling, nothing from earlier stacks) is complete and deployed. [Phase 5](#phase-5--hsts) (an HSTS header, D-13) is complete and deployed. [Phase 6](#phase-6--host-platform-contract) (pnpm, Node 26 and fix-forward candidate deploys, D-14) is complete and deployed. [Phase 3](#phase-3--full-inventory-site-view-and-daily-history) is complete and deployed, including 3.5 (second reconciliation) and 3.6 (a retired unit removed from the inventory) and 3.7 (RiverMind Poker's health check reads the contract's JSON). 3.8 (third reconciliation: three unit checks, two database-aware health checks, deployed release named beside the checkout) and 3.9 (two retired sites removed from the inventory) are complete and deployed. [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps) is planned and not started |
+| **Next step** | **7.1** (repository alerts policy), then the rest of [Phase 7](#phase-7--review-hardening-and-overview-improvements) in any order, ending with 7.10 (deploy): none of it needs the owner, and 7.1 must be done before 2.2. **2.1** still waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2). Open with the owner: Q-4 and Q-5, and whether the four repositories with uncommitted work also lose their rollback tooling (4.3; dunamismax.com lost its own in its M.5, 2026-11-21). |
 | **In progress** | None. |
-| **Blockers** | None. Phase 2 waits on the two destination URLs from the owner. |
+| **Blockers** | None. Phase 2 waits on the two destination URLs from the owner; Phase 7 is not blocked. |
 | **Live site** | https://status.dunamismax.com serves release `d8f22fd` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-27 00:23 UTC with the contract deploy (3.9: two retired sites removed); `/healthz` reports that commit. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 92 services and 12 projects. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured. |
-| **`main`** | `d8f22fd` is deployed; this evidence commit follows it. `main` pushes to GitHub and Codeberg together. |
-| **Last updated** | 2026-11-27 |
+| **`main`** | `d8f22fd` is deployed; the commits after it change only this plan and its evidence. `main` pushes to GitHub and Codeberg together. |
+| **Last updated** | 2026-11-30 |
 
 ## How to work this file
 
@@ -98,6 +98,8 @@ Use each default until the owner decides otherwise.
 | Q-1 | Where do failure alerts and the heartbeat go? | Answered by the owner on 2026-11-21: a healthchecks.io check for the heartbeat (five-minute period, ten minutes' grace) and a Discord channel webhook for alerts (`STATUS_ALERT_WEBHOOK_FORMAT=discord`). Both stay unset until the owner supplies the URLs. | 2.1 |
 | Q-2 | When should Drizzle move to 1.0? | Stay on ORM 0.45.4 and Kit 0.31.11 until 1.0 is stable and at least ten days old. Rehearse the upgrade, including its baseline mechanism, in the disposable cluster before production. | — |
 | Q-3 | Should incidents and maintenance get an authoring tool? | No. Operator SQL under the deploy lock. If one is added, it is an owner-run CLI on the writer side, never a web route. | — |
+| Q-4 | Should repository checkout states (dirty, ahead, behind) send alerts? | No, unless switched on: repository alerts are off by default behind a collector setting, and service alerts are unchanged (7.1). The alternative is to keep them on with a much longer repeat window. | 7.1, before 2.2 |
+| Q-5 | Should full rollup snapshots be kept forever? D-10 says yes. At 288 snapshots a day the table only grows, and it is in every dump. | Keep everything (D-10). Measure first (7.4); summarizing or pruning old snapshots needs the owner and a change to D-10. | — |
 
 ## Phase overview
 
@@ -111,6 +113,7 @@ Use each default until the owner decides otherwise.
 | 4 | Final cleanup: no rollback tooling, nothing from earlier stacks | Complete and deployed 2026-11-21 |
 | 5 | HSTS header from the Caddy fragment | Complete and deployed 2026-11-21 |
 | 6 | Host platform contract: pnpm, Node 26, fix-forward candidate deploys | Complete and deployed 2026-11-21 |
+| 7 | Review hardening: collector resilience, history reads, alert policy, evidence gaps, code health, overview improvements | Planned 2026-11-30; not started |
 
 ## Baseline · Migration to PostgreSQL
 
@@ -441,7 +444,10 @@ files and rollback directory it needed were deleted in step 4.1.
 Turn on the off-site alerts and heartbeat that the collector already supports,
 following [production operations](docs/production.md#offsite-alerts-and-heartbeat).
 Owner gate: every destination comes from the owner (Q-1). Never inject a failure
-into live backup, DDNS or Caddy to test delivery.
+into live backup, DDNS or Caddy to test delivery. Finish
+[7.1](#71-repository-alerts-policy) before 2.2, so the production channel does
+not start with a warning every hour for each repository checkout that is dirty
+or behind.
 
 ### 2.1 Test destinations
 
@@ -944,6 +950,282 @@ configuration are left as they are (a separate task).
   settings), as were `/root/status-latest-deploy` and the `previous` files of
   the two earlier deployment records.
 
+## Phase 7 · Review hardening and overview improvements
+
+The owner asked (2026-11-30) for every finding and recommendation of a code
+review of `4cbcd88` to be planned here. Each finding was rechecked against the
+code first, and the steps carry the corrected facts: there are 19 certificate
+hosts, not 18; three of the four sites checked for a bare 200 already answer
+the contract `/healthz`; the code and the docs disagree about the redirect
+bound in more than one place; and the size of `rollups` has not been measured.
+
+Rules for the whole phase. No state, target ID, JSON field, header or grant
+changes unless a step says so. Pages stay script-free. Everything a step adds
+gets a test. Steps are independent unless they say otherwise, so take them in
+any order, except that **7.1 comes before 2.2**: the alert channel must not go
+live while repository checkouts can fill it. 7.1 to 7.9 change the repository
+only; 7.10 deploys them.
+
+### 7.1 Repository alerts policy
+
+Today `alerts()` treats repositories like services. A checkout that is dirty,
+ahead or behind is `degraded`, so with a destination set it would send a
+warning every 60 minutes (D-11's repeat window) for as long as it lasts. On
+2026-11-21 the backup repository alone read degraded in 26 of its first 39
+checks with nothing wrong (see the ideas inbox).
+
+- [ ] Repository checks send alerts only when asked to (Q-4's default). A
+  collector setting, `STATUS_ALERT_PROJECTS` (`off` by default, `on`; any other
+  value stops the collector at startup like `STATUS_ALERT_WEBHOOK_FORMAT`),
+  decides whether `alerts()` and the recovery pass in `sendAlerts()` include
+  repositories. Service alerts, their dedup keys, the confirmation rule, the
+  repeat window and the per-run cap (D-11) do not change. Repository states
+  still show on every page and in the API, and still count toward
+  `overall_state`.
+  Done means: unit tests for both values and the rejected one; the database
+  test shows a degraded repository producing no delivery when off and one when
+  on; `.env.example`, README and the alert section of `docs/production.md`
+  name the setting.
+- [ ] Phase 2's steps say which value production uses, so the choice is made
+  on purpose before 2.2 installs the production URLs.
+
+### 7.2 Collector run time during an outage
+
+`collect()` runs every probe one after another. Healthy, that takes seconds.
+When the network is the thing that is broken, each of the 14 HTTP probes and
+19 certificate probes can use its full five seconds and each of the three TCP
+probes three: 174 seconds before the 53 `systemctl` calls and up to 80 `git`
+calls (five seconds allowed each) are counted, against the unit's
+`TimeoutStartSec=4min`. A run that systemd kills stores no snapshot and sends
+no alert, in exactly the case the service exists for.
+
+- [ ] Network probes run with a small fixed concurrency (HTTP, certificate and
+  TCP probes; six to eight in flight), and so do the repository probes (a few
+  repositories in flight, each repository's own `git` calls still in order).
+  One helper, no new dependency. Every per-probe bound in AGENTS.md section 6
+  stays, each probe still measures its own latency, and the snapshot lists
+  services and projects in the same order as today.
+  Done means: a test that the helper never exceeds its limit and keeps input
+  order; a test that a run in which every network probe times out finishes
+  inside a stated bound (inject slow probes; do not wait out real timeouts);
+  the worst-case arithmetic for a full outage written into
+  `docs/architecture.md`, with at least half of `TimeoutStartSec` left over.
+- [ ] Unit facts come from one `systemctl show` call for all units (or a few
+  bounded batches) instead of one process per unit, still through
+  `src/collector/command.ts` with its deadline and output cap. Check the
+  output format against the VM's systemd before relying on it (blocks
+  separated by blank lines; request `Id` to match each block to its unit; a
+  unit that is not loaded still gets a block). Truncated or timed-out output
+  is unavailable evidence for every unit in that batch, never a guess.
+  Done means: parser tests for several units, a missing unit and truncated
+  output; `evaluateUnit`'s results for the same facts are unchanged; a trial
+  run on the VM as the collector account, without writing, reads the same
+  unit states as the release that is live.
+- [ ] Record the run time before and after, from the journal on the VM
+  (healthy runs), in this step's evidence.
+
+### 7.3 The collector's own run check
+
+`collector-run` checks `status-dunamismax-collector.service`, a one-shot.
+While a scheduled run executes, that unit is `activating`, and
+`evaluateUnit()` answers "one-shot is running" before it looks at anything
+else. So on every scheduled run the check reads operational and can never
+report that the previous run failed or was killed. Only a manual `--dry-run`
+outside the unit sees the real result. That is a check claiming evidence it
+does not have (D-2).
+
+- [ ] `collector-run` reports the previous run, not the one in progress. The
+  target ID, name and group stay. Suggested shape: after a snapshot is stored
+  the collector writes the completion time to a file in its own state
+  directory (the unit's `StateDirectory`; nothing else on the host changes),
+  and the check reads that file: operational when the last completion is
+  within `maxAgeMinutes`, degraded when it is overdue, unknown when there is
+  no usable record yet. A dry run writes nothing. If a different design is
+  chosen, it must still never report the run in progress as success.
+  Done means: unit tests for a fresh, an overdue, a missing and a malformed
+  record; the reason text says what was observed ("previous run completed
+  N minutes ago"); `docs/production.md` describes the evidence; after 7.10
+  the first scheduled run reads the record written by the deploy's own run.
+
+### 7.4 History reads
+
+`PostgresSource.history()` caches the finished days' counts only after the
+query resolves. Requests that arrive together after a restart or the EST day
+change each start the full 90-day `jsonb_array_elements` scan, and the web
+pool has three connections, so three such requests hold all of them and
+`/healthz`, `/readyz` and the API wait behind them. Separately, every load of
+`/` and `/services` expands today's rollups again (up to 288 snapshots of 92
+services) although they change only when the collector stores a snapshot.
+
+- [ ] The finished-days query is shared while it is in flight: the cache holds
+  the promise, and a rejection clears it so a failure is never cached.
+  Done means: a test with a counting fake database shows that concurrent
+  `history()` calls issue one finished-days query, and that a failed query is
+  retried by the next call.
+- [ ] Today's counts are reused until a newer snapshot exists: keyed by the
+  latest rollup's `checked_at` (and the EST day), shared in flight the same
+  way. No page may show older data than it does today: a new snapshot or a
+  new day always refreshes.
+  Done means: a test that two loads with no new snapshot issue one today
+  query, and that a new snapshot or day change issues a fresh one; the import
+  graph and the web role's four-model grant are unchanged.
+- [ ] Measure `app.rollups` on the VM and record it here: row count, total
+  relation size, bytes per day over the last 30 days, and the size and
+  duration of the nightly dump. Add a projection for one and three years
+  against the root disk. Measurement only: retention stays as D-10 says until
+  the owner answers Q-5.
+
+### 7.5 Alert bookkeeping queries
+
+With a webhook set, `sendAlerts()` looks up the latest notification of every
+operational target one query at a time (about a hundred per run), and
+`alert_notifications` has no index that starts with `target_id`. The table
+grows only when an alert is delivered, so this is waste rather than an
+emergency, but it runs every five minutes once Phase 2 is live.
+
+- [ ] One query returns the latest notification per target
+  (`SELECT DISTINCT ON (target_id) ... ORDER BY target_id, id DESC`), and the
+  recovery pass reads from that result. Behavior is identical: a recovery is
+  still sent only for a target whose last delivered alert was a failure.
+  Done means: the existing alert tests in the disposable PostgreSQL cluster
+  pass unchanged, plus one that counts statements for a run with many
+  operational targets.
+- [ ] An index on `(target_id, id)` for `alert_notifications`, as a reviewed
+  Drizzle migration (AGENTS.md section 7). It is the first migration after
+  the baseline, so rehearsing it is part of the step: generated with
+  `pnpm run db:generate`, SQL read by hand, no grant or ownership change,
+  safe to apply while the live release runs, applied by the owner-only
+  runner in the disposable cluster on top of a baseline-adopted database,
+  `pnpm run db:check` clean. It reaches production only through 7.10.
+
+### 7.6 Probe evidence gaps
+
+- [ ] The four sites still checked for a bare HTTP 200 get evidence, so a
+  blank page or the wrong virtual host cannot pass. Checked from outside on
+  2026-11-30: `/healthz` on status.dunamismax.com, dunamismax.com and
+  graceandfootnotes.com answers the contract's JSON (`status` and `database`
+  both `ok`), so `status-dunamismax-com` and `dunamismax-com` gain
+  `contractHealth`, and `graceandfootnotes-com` moves its probe from `/` to
+  `/healthz` with the same. xrayservice.net's `/healthz` reports `status` and
+  a revision but no database, so `xrayservice-net` needs its own rule (status
+  must be `ok`) or a `bodyToken` on its home page; do not require a field the
+  site does not send. Target IDs and public URLs stay; confirm each response
+  again before changing its check.
+  Done means: inventory and evidence tests; `scripts/external-probe.py` still
+  agrees with the catalog; README's "What it watches" and the monitoring
+  policy in `docs/production.md` say what each check requires.
+- [ ] The backup repository's size is measured under the configured repository
+  root (`repoRoot`), not a hard-coded home path, with a test.
+- [ ] One redirect bound, stated the same everywhere. `httpProbe()` makes at
+  most five requests, so it follows four redirects and fails on the fifth.
+  `docs/architecture.md` says "five-hop", which matches; AGENTS.md says "at
+  most five redirects", which does not. Keep the code's behavior, fix the
+  wording, and pin it with a loopback test (four redirects pass, five fail
+  with "too many redirects").
+
+### 7.7 Code health
+
+Behavior does not change in this step. Each item is its own commit so that a
+formatting diff never hides a logic change.
+
+- [ ] `noUnusedLocals` and `noUnusedParameters` in `tsconfig.json` and
+  `tsconfig.cli.json`, with what they find removed: at least the unused
+  `timestamp` import in `src/collector/http-evidence.ts`, and `plainOk`,
+  which only its own test still uses.
+- [ ] The dense modules (`src/collector/probes.ts`, `writer.ts`, `cli.ts`,
+  `alerts.ts` and `src/lib/model.ts`) are laid out like the newer ones
+  (`view.ts`, `web.ts`, `http-evidence.ts`): one statement per line, named
+  intermediate values. No new dependency: adding a formatter is the owner's
+  call. Formatting-only commits, with the full test suite passing before and
+  after each.
+- [ ] A failed collector command logs which kind of failure it was
+  (configuration, database, already running, probe, delivery) instead of one
+  sentence for all of them, so the journal says where to look. Fixed strings
+  only: never an error message from a library, a URL, an environment value or
+  a path. Tested for each class.
+- [ ] `/api/incidents.json` reads incidents and maintenance together
+  (`Promise.all`), as the `/incidents` page already does. Response unchanged.
+- [ ] One `<h1>` per page. `Section.svelte` always renders an `<h1>` and the
+  first-section spacing, so `/incidents` has two and `/operator` three. Later
+  sections use `<h2>`; a test on the built pages asserts one `<h1>` on every
+  route.
+- [ ] `src/app.css` has one components block. It now stacks the pre-redesign
+  rules (lines 49 to 892) under the Phase 3.2 overrides (895 to 1409), which
+  is how the 375 px overflow fixed in 3.4 got in. Merge them, resolve each
+  duplicated selector to the rule that wins today, and delete selectors no
+  component or route uses (`.overview-grid`, `.service-card*` and
+  `.service-section-grid` have no users; check the rest the same way).
+  Done means: every route renders the same at 375 px and at desktop width
+  (compare before and after; no sideways scroll at 375 px), the built
+  stylesheet is smaller, and both sizes are in the evidence.
+
+### 7.8 Overview and navigation
+
+All of this is server-rendered HTML and CSS: no script, no new grant, nothing
+outside the four models the web role already reads.
+
+- [ ] The overview shows open incidents and maintenance that is in progress or
+  scheduled, above the attention panel, linking to `/incidents`. With none,
+  nothing is shown. Like history, this read is supplementary: if it fails the
+  overview still renders. State exactly which rows count (incident states
+  other than `resolved`; maintenance `in_progress`, or `scheduled` and
+  starting within a stated number of days) and test each case on the built
+  server.
+- [ ] Chips on the site cards are links. Each service row on `/services` and
+  each card on `/projects` gets an `id` from its target ID, and a chip links
+  to that row or card. A test asserts that every `id` on a page is unique
+  (target IDs must not collide with the category anchors) and that every chip
+  link resolves. The reason stays available to touch and keyboard users, not
+  only in a `title` tooltip.
+- [ ] History that can be read without a mouse. Where a 90-day track is below
+  100%, a `<details>` element under the bar lists the days that were not
+  fully operational with their counts. The cells stay decorative for
+  assistive technology, and the layout holds at 375 px.
+- [ ] An Atom feed of incidents and maintenance at `/incidents.atom`. It is a
+  new public route, added on purpose (owner request, 2026-11-30), and it
+  becomes a contract once it ships: add it to the route allowlist, the method
+  gate, the built-server tests, `deploy/smoke.sh`, the external probe if it
+  lists routes, and README's route list. Stable entry IDs, UTC timestamps,
+  escaped text, `application/atom+xml`, a redacted 503 when the data cannot
+  be read, and nothing beyond what `/incidents` already publishes.
+
+### 7.9 Documentation sync
+
+- [ ] README and `docs/production.md` match the inventory after 3.9: eight
+  `www.` names (they say ten), twelve repositories (fourteen) and ten sites
+  with a release directory (eleven). Where a count can drift again, drop the
+  number or add a test that ties the prose to the inventory.
+- [ ] `.env.example` lists every collector setting, including
+  `STATUS_ALERT_WEBHOOK_FORMAT` and `STATUS_ALERT_CONFIRMATIONS`, which it
+  lacks, and any setting this phase adds.
+- [ ] This file agrees with itself. D-6 still names the candidate port, the
+  shared runtime path and the settings directory that D-14 replaced: reword
+  it to point at D-14 (a correction of facts already decided, recorded in the
+  handoff entry). In the ideas inbox, "Field Cadence host evidence" predates
+  3.8, which added its unit check and a health check that reads its database:
+  cut it down to what is still missing. Check on the VM whether the three
+  backup jobs named under "Completion markers" now write them, and update or
+  remove that idea.
+- [ ] Working checkouts hold no leftovers from earlier stacks: the empty
+  `bin/`, `cmd/` and `sql/` directories and the compiled files of the deleted
+  history transfer tool under `deploy/__pycache__/`. They are untracked and
+  ignored, so there is nothing to commit; check each checkout that is in use
+  and say which were cleaned.
+
+### 7.10 Deploy and observe
+
+- [ ] Deploy what 7.1 to 7.9 changed with `deploy/build.sh` and
+  `deploy/deploy.sh`, in as many deployments as the work lands in, and run
+  the production checks in AGENTS.md section 8. Before the deployment that
+  carries 7.8, check that the Content-Security-Policy and the public smoke
+  still pass with the new markup and route.
+  Done means: the deploy's evidence (migration applied once, history digests
+  unchanged around it, candidate, public smoke); the next scheduled run
+  stores the full inventory with no target ID missing; `collector-run` reads
+  the previous run; the collector's run time from the journal beside the
+  figure recorded in 7.2; the public pages measured at 375 px; **Now**,
+  README and the docs updated.
+
 ## Ideas inbox
 
 Not planned or counted. Triage an idea into a phase, with the owner where it
@@ -982,6 +1264,25 @@ changes scope, when you pick it up.
 
 Newest first. Keep eight.
 
+- **2026-11-30 · Review planned as Phase 7.** Owner request: turn a code
+  review of `4cbcd88` into steps. Plan only: no code, release or deployment
+  changed. Every finding was rechecked against the code before it became a
+  step. Confirmed: probes run strictly in sequence; `collector-run` reads
+  "one-shot is running" on every scheduled run; the history cache does not
+  share its in-flight query and re-expands today's rollups on each load;
+  the per-target alert lookups; repositories alert like services; two
+  stacked component blocks in `src/app.css` with unused selectors; several
+  `<h1>`s on `/incidents` and `/operator`; the doc counts left over from 3.9.
+  Corrected: 19 certificate hosts, not 18 (174 seconds of network timeouts
+  in the worst case, against a four-minute unit limit); dunamismax.com and
+  graceandfootnotes.com already answer the contract `/healthz` and
+  xrayservice.net answers without a database field; the code follows four
+  redirects, which matches the architecture doc and not AGENTS.md; the
+  review's estimate of the rollups table's size is unmeasured, so 7.4
+  measures it. New open questions Q-4 (repository alerts, default off) and
+  Q-5 (rollup retention, default unchanged). The handoff entry for Phase 4
+  (2026-11-21) left the log to keep eight; its evidence is under 4.1 to 4.3.
+  Next: 7.1, then the rest of Phase 7; 2.1 still waits on the owner's URLs.
 - **2026-11-27 · Retired sites removed (3.9).** Owner request: two game sites
   were retired and taken off the host, so their checks, site cards, evidence
   functions and probe hosts are gone and their test fixtures moved to
@@ -1051,15 +1352,3 @@ Newest first. Keep eight.
   14:02 UTC; every other response header is unchanged and the first scheduled
   run stored 96 services, all operational. Next: alert delivery (2.1) when the
   owner names destinations.
-- **2026-11-21 · Final cleanup (Phase 4).** Owner decision D-12: no rollbacks,
-  SvelteKit only, and nothing kept from earlier stacks. With the owner's
-  confirmation, 81 old paths were deleted on the host (earlier-framework, PHP
-  and MySQL releases and data, superseded deploy snapshots; root disk 68%).
-  This repository lost its rollback script, MySQL history tool and every doc
-  passage about rollback or legacy recovery; the 1.2 rollback rehearsal is
-  dropped. `a8e9b08` deployed at 13:39 UTC with the rewritten deploy script and
-  every check stayed operational. The backup repository and six other clean
-  repositories lost their rollback tooling too (4.3).
-  Not changed, and open with the owner: the five repositories with other
-  sessions' uncommitted work. Next: alert delivery (2.1) when the owner names
-  destinations.
