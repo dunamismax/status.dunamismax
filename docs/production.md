@@ -118,6 +118,13 @@ Use the isolated tests for failure injection. The deployment wrapper holds the s
 also for manual commands, so a manual deployment record cannot race a deployment.
 Toolworks uses these owning wrappers.
 
+A failed collector command logs one fixed line naming the kind of failure:
+`configuration` (arguments, settings files or the state directory),
+`database`, `already running` (another run holds the advisory lock), `probe`
+or `delivery` (an alert webhook or delivery test was not accepted). It never
+logs a library's message, a URL, an environment value or a path. A heartbeat
+failure is logged on its own line and does not fail the run.
+
 ## Backups and restore
 
 The existing daily `status-dunamismax-backup.timer` remains. Its replacement helper

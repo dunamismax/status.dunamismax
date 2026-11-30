@@ -8,6 +8,7 @@ import { database } from '../src/lib/db.js';
 import { config } from '../src/lib/config.js';
 import { snapshot } from '../src/lib/model.js';
 import { recordSnapshot,recordDeployment,sendAlerts,prune } from '../src/collector/writer.js';
+import { main as cli, Failure } from '../src/collector/cli.js';
 import { PostgresSource } from '../src/lib/source.js';
 import { estDay, type DailyCount } from '../src/lib/model.js';
 import { service as fixtureService, project } from './fixtures.js';
@@ -53,6 +54,11 @@ test('isolated PostgreSQL: schema, privileges, transactions, history, alert supp
   const many=snapshot(Array.from({length:60},(_,i)=>service('operational','many-'+i)));await recordSnapshot(db,many);
   let statements=0;const counting=Object.create(db) as typeof db;counting.query=((...args:unknown[])=>{statements++;return (db.query as (...a:unknown[])=>unknown)(...args);}) as typeof db.query;
   assert.equal(await sendAlerts(counting,many,c,sink),0);assert.equal(statements,1);
+  // A second collector while one holds the lock fails as already running, before any probe.
+  await db.query('SELECT pg_advisory_lock(193701,1)');
+  const savedEnv={...process.env};
+  try{Object.assign(process.env,{PGDATABASE:'postgres',PGUSER:'status_dunamismax_collector'});await assert.rejects(cli(['collect','--no-notify']),(e:unknown)=>e instanceof Failure&&e.kind==='already-running');}
+  finally{for(const key of Object.keys(process.env))if(!(key in savedEnv))delete process.env[key];Object.assign(process.env,savedEnv);await db.query('SELECT pg_advisory_unlock(193701,1)');}
   // Daily history: the web role aggregates rollups by EST day; completed days come from the cache.
   const byDay=(rows:DailyCount[],id:string)=>Object.fromEntries(rows.filter(r=>r.target_id===id).map(r=>[r.day+':'+r.state,r.samples]));
   const today=estDay(Date.now()),expected={[today+':down']:2,[today+':operational']:2};

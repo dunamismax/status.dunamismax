@@ -18,7 +18,7 @@ import { properties } from '../src/lib/catalog.js';
 import { indexHistory, track, percent, sites, segments, anchor, buildNext, categories, attentionLimit } from '../src/lib/view.js';
 import { estDay, addDays, type DailyCount } from '../src/lib/model.js';
 import { alerts, notify, heartbeat, testAlert, discordPayload } from '../src/collector/alerts.js';
-import { deployment } from '../src/collector/cli.js';
+import { deployment, main as cli, failureMessage, Failure } from '../src/collector/cli.js';
 import { canonical,normalize } from '../scripts/history.js';
 import { createServer } from 'node:http';
 const now=Date.parse('2026-10-22T10:00:00Z');
@@ -599,5 +599,47 @@ test('the HTTP probe follows four redirects and fails the fifth', async () => {
  } finally {
   server.closeAllConnections();
   await new Promise<void>(resolve => server.close(() => resolve()));
+ }
+});
+
+test('a failed command logs which kind of failure it was, in fixed words', async () => {
+ const kinds = ['configuration', 'database', 'already-running', 'probe', 'delivery'] as const;
+ const messages = kinds.map(kind => failureMessage(new Failure(kind)));
+ assert.equal(new Set(messages).size, kinds.length);
+ for (const [i, kind] of kinds.entries()) assert.match(messages[i]!, new RegExp('^Status command failed: ' + kind.replace('-', ' ')));
+ assert.equal(failureMessage(new Error('/private/path password=SECRET')), 'Status command failed; verify configuration, database access, and probe availability.');
+ const saved = {...process.env};
+ const home = await mkdtemp(join(tmpdir(), 'status-cli-'));
+ const server = createServer((_req, res) => { res.writeHead(500); res.end(); });
+ await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+ const address = server.address();
+ assert.ok(address && typeof address !== 'string');
+ const kind = async (args: string[], env: Record<string, string>) => {
+  for (const key of Object.keys(process.env)) if (/^(PG|STATUS_)/.test(key)) delete process.env[key];
+  Object.assign(process.env, {STATE_DIRECTORY: home}, env);
+  try {
+   await cli(args);
+   return 'none';
+  } catch (error) {
+   assert.ok(error instanceof Failure, 'every failure is classified');
+   assert.doesNotMatch(failureMessage(error), /127\.0\.0\.1|SECRET|\/tmp/);
+   return error.kind;
+  }
+ };
+ try {
+  assert.equal(await kind(['bogus'], {}), 'configuration');
+  assert.equal(await kind(['collect', '--loud'], {}), 'configuration');
+  assert.equal(await kind(['collect'], {STATUS_ALERT_PROJECTS: 'maybe'}), 'configuration');
+  assert.equal(await kind(['collect'], {}), 'configuration');
+  assert.equal(await kind(['record-deployment', '--commit-sha', 'bad'], {PGDATABASE: 'x', PGUSER: 'y'}), 'configuration');
+  assert.equal(await kind(['test-delivery', 'alert'], {}), 'configuration');
+  assert.equal(await kind(['collect'], {PGHOST: '127.0.0.1', PGPORT: '1', PGDATABASE: 'x', PGUSER: 'y'}), 'database');
+  assert.equal(await kind(['test-delivery', 'alert'], {STATUS_ALERT_WEBHOOK_URL: `http://127.0.0.1:${address.port}/SECRET`}), 'delivery');
+ } finally {
+  for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+  Object.assign(process.env, saved);
+  server.closeAllConnections();
+  await new Promise<void>(resolve => server.close(() => resolve()));
+  await rm(home, {recursive: true, force: true});
  }
 });

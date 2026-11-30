@@ -1238,11 +1238,22 @@ formatting diff never hides a logic change.
   intermediate values. No new dependency: adding a formatter is the owner's
   call. Formatting-only commits, with the full test suite passing before and
   after each.
-- [ ] A failed collector command logs which kind of failure it was
+- [x] A failed collector command logs which kind of failure it was
   (configuration, database, already running, probe, delivery) instead of one
   sentence for all of them, so the journal says where to look. Fixed strings
   only: never an error message from a library, a URL, an environment value or
   a path. Tested for each class.
+  Evidence (2026-11-30): `Failure` and `stage()` in `src/collector/cli.ts`
+  turn any error from a stage into that stage's kind; the webhook send is
+  wrapped as `delivery` inside the alert pass, which is otherwise
+  `database`. `failureMessage()` maps each kind to a fixed line and anything
+  unclassified to the old sentence. Core test: five distinct messages, no
+  library text, and `main()` failing as `configuration` (bad command, bad
+  option, bad setting, no database settings, bad deployment flag, no test
+  destination), `database` (a refused connection) and `delivery` (a loopback
+  500); the database suite holds the advisory lock and gets
+  `already-running`. `probe` is covered by the message test only: every
+  probe catches its own errors. `docs/production.md` lists the kinds.
 - [ ] `/api/incidents.json` reads incidents and maintenance together
   (`Promise.all`), as the `/incidents` page already does. Response unchanged.
 - [ ] One `<h1>` per page. `Section.svelte` always renders an `<h1>` and the
