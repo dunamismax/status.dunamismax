@@ -1232,12 +1232,24 @@ formatting diff never hides a logic change.
   finding was that import. `plainOk` and its two assertions are gone.
   `pnpm run check` (svelte-check and the CLI `tsc`) reports 0 errors and 0
   warnings; the suite passes.
-- [ ] The dense modules (`src/collector/probes.ts`, `writer.ts`, `cli.ts`,
+- [x] The dense modules (`src/collector/probes.ts`, `writer.ts`, `cli.ts`,
   `alerts.ts` and `src/lib/model.ts`) are laid out like the newer ones
   (`view.ts`, `web.ts`, `http-evidence.ts`): one statement per line, named
   intermediate values. No new dependency: adding a formatter is the owner's
   call. Formatting-only commits, with the full test suite passing before and
   after each.
+  Evidence (2026-11-30): one formatting-only commit for the five modules
+  (313 → 499 lines for `probes.ts`), reprinted by a scratch script with the
+  pinned TypeScript's printer and formatter, so no dependency was added. The
+  script compares each file's syntax tree (node kinds with identifier and
+  literal text) before and after and refuses to write on any difference; a
+  self-test showed it catches a changed literal, number, operator or name
+  and ignores layout. Comments are byte-identical; `pnpm run check` clean
+  and 49/49 tests with PostgreSQL 18 before and after. Named intermediate
+  values: the code written in this phase has them (`unitChecks`,
+  `collect`, `hostChecks`, `alerts`, `sendAlerts`); introducing more in the
+  older code would change the syntax tree, so it was kept out of these
+  formatting-only commits.
 - [x] A failed collector command logs which kind of failure it was
   (configuration, database, already running, probe, delivery) instead of one
   sentence for all of them, so the journal says where to look. Fixed strings
