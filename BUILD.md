@@ -12,7 +12,7 @@ a contract: see [Format contract](#format-contract).
 | | |
 | --- | --- |
 | **Current phase** | [Phase 1 · SvelteKit 3, Svelte 5 and Tailwind CSS 4](#phase-1--sveltekit-3-svelte-5-and-tailwind-css-4): complete. [Phase 4](#phase-4--final-cleanup) (no rollback tooling, nothing from earlier stacks) is complete and deployed. [Phase 5](#phase-5--hsts) (an HSTS header, D-13) is complete and deployed. [Phase 6](#phase-6--host-platform-contract) (pnpm, Node 26 and fix-forward candidate deploys, D-14) is complete and deployed. [Phase 3](#phase-3--full-inventory-site-view-and-daily-history) is complete and deployed, including 3.5 (second reconciliation) and 3.6 (a retired unit removed from the inventory) and 3.7 (RiverMind Poker's health check reads the contract's JSON). 3.8 (third reconciliation: three unit checks, two database-aware health checks, deployed release named beside the checkout) and 3.9 (two retired sites removed from the inventory) are complete and deployed. [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps) is planned and not started |
-| **Next step** | **7.1** (repository alerts policy), then the rest of [Phase 7](#phase-7--review-hardening-and-overview-improvements) in any order, ending with 7.10 (deploy): none of it needs the owner, and 7.1 must be done before 2.2. **2.1** still waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2). Open with the owner: Q-4 and Q-5, and whether the four repositories with uncommitted work also lose their rollback tooling (4.3; dunamismax.com lost its own in its M.5, 2026-11-21). |
+| **Next step** | **7.1** (repository alerts policy), then the rest of [Phase 7](#phase-7--review-hardening-and-overview-improvements) in any order, ending with 7.10 (deploy): none of it needs the owner, and 7.1 must be done before 2.2. **2.1** still waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2). Open with the owner: Q-5, and whether the four repositories with uncommitted work also lose their rollback tooling (4.3; dunamismax.com lost its own in its M.5, 2026-11-21). |
 | **In progress** | None. |
 | **Blockers** | None. Phase 2 waits on the two destination URLs from the owner; Phase 7 is not blocked. |
 | **Live site** | https://status.dunamismax.com serves release `d8f22fd` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-27 00:23 UTC with the contract deploy (3.9: two retired sites removed); `/healthz` reports that commit. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 92 services and 12 projects. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured. |
@@ -98,7 +98,7 @@ Use each default until the owner decides otherwise.
 | Q-1 | Where do failure alerts and the heartbeat go? | Answered by the owner on 2026-11-21: a healthchecks.io check for the heartbeat (five-minute period, ten minutes' grace) and a Discord channel webhook for alerts (`STATUS_ALERT_WEBHOOK_FORMAT=discord`). Both stay unset until the owner supplies the URLs. | 2.1 |
 | Q-2 | When should Drizzle move to 1.0? | Stay on ORM 0.45.4 and Kit 0.31.11 until 1.0 is stable and at least ten days old. Rehearse the upgrade, including its baseline mechanism, in the disposable cluster before production. | — |
 | Q-3 | Should incidents and maintenance get an authoring tool? | No. Operator SQL under the deploy lock. If one is added, it is an owner-run CLI on the writer side, never a web route. | — |
-| Q-4 | Should repository checkout states (dirty, ahead, behind) send alerts? | No, unless switched on: repository alerts are off by default behind a collector setting, and service alerts are unchanged (7.1). The alternative is to keep them on with a much longer repeat window. | 7.1, before 2.2 |
+| Q-4 | Should repository checkout states (dirty, ahead, behind) send alerts? | Answered by the owner on 2026-11-30: no, unless switched on. Repository alerts are off by default behind a collector setting (`STATUS_ALERT_PROJECTS`), and service alerts are unchanged (7.1). Keeping them on with a longer repeat window was the alternative, not chosen. | 7.1, before 2.2 |
 | Q-5 | Should full rollup snapshots be kept forever? D-10 says yes. At 288 snapshots a day the table only grows, and it is in every dump. | Keep everything (D-10). Measure first (7.4); summarizing or pruning old snapshots needs the owner and a change to D-10. | — |
 
 ## Phase overview
@@ -974,7 +974,8 @@ warning every 60 minutes (D-11's repeat window) for as long as it lasts. On
 2026-11-21 the backup repository alone read degraded in 26 of its first 39
 checks with nothing wrong (see the ideas inbox).
 
-- [ ] Repository checks send alerts only when asked to (Q-4's default). A
+- [ ] Repository checks send alerts only when asked to (Q-4, decided by the
+  owner on 2026-11-30). A
   collector setting, `STATUS_ALERT_PROJECTS` (`off` by default, `on`; any other
   value stops the collector at startup like `STATUS_ALERT_WEBHOOK_FORMAT`),
   decides whether `alerts()` and the recovery pass in `sendAlerts()` include
@@ -1279,8 +1280,9 @@ Newest first. Keep eight.
   xrayservice.net answers without a database field; the code follows four
   redirects, which matches the architecture doc and not AGENTS.md; the
   review's estimate of the rollups table's size is unmeasured, so 7.4
-  measures it. New open questions Q-4 (repository alerts, default off) and
-  Q-5 (rollup retention, default unchanged). The handoff entry for Phase 4
+  measures it. New questions: Q-4 (repository alerts), which the owner
+  answered the same day (off by default, switched on by a setting), and Q-5
+  (rollup retention, default unchanged). The handoff entry for Phase 4
   (2026-11-21) left the log to keep eight; its evidence is under 4.1 to 4.3.
   Next: 7.1, then the rest of Phase 7; 2.1 still waits on the owner's URLs.
 - **2026-11-27 · Retired sites removed (3.9).** Owner request: two game sites
