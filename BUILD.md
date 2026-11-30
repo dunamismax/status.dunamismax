@@ -1281,7 +1281,7 @@ formatting diff never hides a logic change.
   `<h1>` on `/`, `/services`, `/projects`, `/incidents`, `/deployments`,
   `/operator` (with a token) and the 404 page. The same test also covers the
   incidents API item above.
-- [ ] `src/app.css` has one components block. It now stacks the pre-redesign
+- [x] `src/app.css` has one components block. It now stacks the pre-redesign
   rules (lines 49 to 892) under the Phase 3.2 overrides (895 to 1409), which
   is how the 375 px overflow fixed in 3.4 got in. Merge them, resolve each
   duplicated selector to the rule that wins today, and delete selectors no
@@ -1290,6 +1290,24 @@ formatting diff never hides a logic change.
   Done means: every route renders the same at 375 px and at desktop width
   (compare before and after; no sideways scroll at 375 px), the built
   stylesheet is smaller, and both sizes are in the evidence.
+  Evidence (2026-11-30): one `@layer components` block (1,515 → 1,358
+  lines in `src/app.css`); the built stylesheet went from 23,149 to 21,084
+  bytes (4,897 → 4,636 gzipped). Nine classes no route or component
+  names were removed with their rules (`.mono`, `.overview-grid`,
+  `.group-list`, `.service-section-grid`, `.service-category*`,
+  `.service-card*`). Duplicate selectors were merged only where no rule in
+  between sets the same property family, so cascade order cannot change;
+  `.site-header`, `.status-band h1` and `.attention-list li` are now one
+  rule each. `.status-band` stays as two rules on purpose: folding either
+  way changes the page (its `grid-template-columns` would land after the
+  880 px override, or its padding before the 480 px one), which the check
+  below caught. Two `760px` and two `640px` media blocks stay separate for
+  the same reason. Check: the built app served with sample data, the old
+  build beside the new, every element's full computed style (and its
+  `::before`, `::after` and `::marker`) hashed on `/` (fresh, stale, no
+  snapshot, failed history), `/services`, `/projects`, `/incidents`,
+  `/deployments` and the 404 page, at 375 px dark, 1280 px dark and
+  1280 px light: identical, with no sideways scroll at 375 px.
 
 ### 7.8 Overview and navigation
 
