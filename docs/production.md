@@ -157,13 +157,13 @@ summary. Stale or missing snapshots make all three current summaries unknown.
 The existing JSON `overall_state` still combines all service and project states,
 and `summary` still counts all service checks.
 
-The collector includes every public website and app endpoint, every
+The collector covers the catalogued public websites and app endpoints, every
 application unit (Node, Python and Go services, Umami and the bot), PostgreSQL,
 Docker, Caddy, access services, DDNS and its timer, RustDesk's three TCP
 listeners, cleanup, installer builder, backup and restore-check jobs and timers,
 and the repositories behind them. The inventory was last reconciled
 against the host's running units, timers, Caddy sites, containers and listening
-ports on 2026-11-22. Day by Word (`daybyword-web.service`) and Field Cadence
+ports on 2026-11-30. Day by Word (`daybyword-web.service`) and Field Cadence
 (`fieldcadence.service`) have been host units on the host PostgreSQL cluster
 since 2026-11-21: each has a unit check, and each is probed through `/healthz`,
 which must report both the app and its database as `ok`, so the check exercises
@@ -172,11 +172,14 @@ Field Cadence has no jobs timer or backup job of its own yet (the host's daily
 backup covers its database and release); add those units to the inventory when
 they are installed. RiverMind Poker's table voice is its own unit,
 `rivermind-poker-voice.service`; its health route listens on loopback only, so
-the unit check is its evidence. `caddy-release-check.timer` is checked as a
+the unit check is its evidence. HollerKey is checked through the web and voice
+units, the web `/healthz` database response, and certificates for the apex and
+`www`. The voice unit check measures process health. End-to-end audio requires a
+separate external client check. `caddy-release-check.timer` is checked as a
 timer only: its job writes no completion record. The Imaging Services
 demo is checked through `/healthz`, which answers only after loading its pages
-from its content store and must report `ok` and name that store. Every public
-host name gets a certificate check, including every `www.` name that only
+from its content store and must report `ok` and name that store. Every
+catalogued host name gets a certificate check, including every `www.` name that only
 redirect to their site (`redirectHosts` in the inventory): Caddy holds a separate
 certificate for each, so one can lapse while the site itself stays healthy. Add a
 name there whenever a Caddy site gains a redirect host. Umami serves only C From The Ground Up and is checked

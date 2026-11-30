@@ -248,17 +248,19 @@ test('every catalogued site check and repository exists in the collector invento
  assert.equal(units.find(t => t.id === 'media-backup')?.maxAgeMinutes, 26*60);
  assert.equal(units.find(t => t.id === 'media-backup-verify')?.maxAgeMinutes, 37*24*60);
  assert.ok(units.some(t => t.id === 'media-backup-timer'));
- for (const host of ['fieldcadence.app', 'www.fieldcadence.app']) assert.ok(hosts.has(host));
+ for (const host of ['fieldcadence.app', 'www.fieldcadence.app', 'hollerkey.com', 'www.hollerkey.com']) assert.ok(hosts.has(host));
  assert.ok(repos.has('fieldcadence'));
- // Day by Word and Field Cadence have been host units since 2026-11-21, and RiverMind's table voice is a
- // unit of its own: each is checked directly, is a long-running service, and sits on its site's card.
- for (const [unit, card] of [['daybyword-web', 'daybyword'], ['fieldcadence', 'fieldcadence'], ['rivermind-poker-voice', 'rivermind-poker']] as const) {
+ assert.deepEqual(projects('/repos').find(p => p.id === 'hollerkey'), {
+  id: 'hollerkey', repo: 'hollerkey', url: 'https://hollerkey.com', path: '/repos/hollerkey', release: '/srv/hollerkey.com/current',
+ });
+ // Each long-running application unit is checked directly on its site's card.
+ for (const [unit, card] of [['daybyword-web', 'daybyword'], ['fieldcadence', 'fieldcadence'], ['rivermind-poker-voice', 'rivermind-poker'], ['hollerkey-web', 'hollerkey'], ['hollerkey-voice', 'hollerkey']] as const) {
   const target = units.find(t => t.id === unit);
   assert.deepEqual(target, {id: unit, unit: unit + '.service', group: 'Application services'});
   assert.ok(properties.find(p => p.id === card)?.checks.includes(unit), `${unit} is not on the ${card} card`);
  }
- // Both sites answer the host contract's health JSON, so their checks exercise the database.
- for (const [id, host] of [['daybyword-com', 'daybyword.com'], ['fieldcadence-app', 'fieldcadence.app']] as const) {
+ // These sites answer the host contract's health JSON, so their checks exercise the database.
+ for (const [id, host] of [['daybyword-com', 'daybyword.com'], ['fieldcadence-app', 'fieldcadence.app'], ['hollerkey-com', 'hollerkey.com']] as const) {
   const target = httpTargets.find(t => t.id === id);
   assert.equal(target?.probeUrl, `https://${host}/healthz`);
   assert.equal(target?.evidence, contractHealth);
@@ -314,8 +316,8 @@ test('git: the working checkout and the deployed release are reported separately
  } finally { await rm(dir, {recursive:true, force:true}); }
  // Every release path belongs to a deployed site's repository and names its `current` link.
  for (const p of projects('/repos')) if (p.release) assert.match(p.release, /^\/srv\/[a-z./-]+\/current$/);
- assert.equal(projects('/repos').filter(p => p.release).length, 10);
- assert.equal(projects('/repos').find(p => p.id === 'ubuntu-vm-backup')?.release, undefined);
+ assert.deepEqual(projects('/repos').filter(p => !p.release).map(p => p.id).sort(),
+  ['mtg-card-bot', 'ubuntu-vm-backup']);
 });
 
 test('RiverMind Poker health: the contract JSON with its database, not a bare ok', () => {

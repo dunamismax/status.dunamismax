@@ -95,23 +95,23 @@ show times in fixed UTC-05:00 (EST); the APIs use UTC.
 The reviewed inventory is [`src/collector/inventory.ts`](src/collector/inventory.ts).
 It covers:
 
-- **Public HTTPS:** every site on the host, each through evidence that a
+- **Public HTTPS:** the public catalog’s sites, each through evidence that a
   blank page or the wrong virtual host cannot fake: dunamismax.com, Grace and
-  Footnotes, Day by Word, Field Cadence and this status page (health with its
+  Footnotes, Day by Word, Field Cadence, HollerKey and this status page (health with its
   database), RiverMind Poker (health with its database, and the table
   server's public config), C From The Ground Up (health with its database,
   and its Umami analytics script), xrayservice.net (health status), its email
   assets and its Windows installer (a two-byte range request that checks the
   executable signature), the Imaging Services demo (health with its content
   store) and vincentsawyer.org (its canonical link).
-- **Host services:** every application unit (including RiverMind Poker's web server and its table voice service, Day by Word, Field
-  Cadence and Umami), PostgreSQL, Caddy (including parse and reload evidence),
+- **Host services:** every application unit, including the separate web and
+  voice units for HollerKey and RiverMind Poker, Day by Word, Field Cadence and Umami, PostgreSQL, Caddy (including parse and reload evidence),
   Docker, access services, DDNS recency, RustDesk's three TCP listeners
   (connect only) and every maintenance, backup and restore-check job with its
   timer, including the off-site media backup and its monthly full
   verification, and the timer of the daily Caddy release comparison. Docker
   runs only RustDesk; no site runs in a container.
-- **Certificates:** expiry and a verified handshake for every public host name,
+- **Certificates:** expiry and a verified handshake for every catalogued host name,
   including every `www.` name that only redirects, since each holds its own
   certificate.
 - **Host health:** root disk, available memory and memory pressure, and the size
