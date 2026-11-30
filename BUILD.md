@@ -13,10 +13,10 @@ a contract: see [Format contract](#format-contract).
 | --- | --- |
 | **Current phase** | [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps) is complete and deployed (`a89a05a`, 2026-11-30). Phases 1, 3, 4, 5 and 6 are complete and deployed. Only [Phase 2](#phase-2--live-alert-delivery) is open, and it waits on the owner |
 | **Next step** | **2.1** waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2), with `STATUS_ALERT_PROJECTS` left unset. Open with the owner: Q-5 (7.4 measured `rollups` at about 0.57 GB a year), and whether the four repositories with uncommitted work also lose their rollback tooling (4.3) |
-| **In progress** | HollerKey monitoring is verified in the repository and awaits the live deployment. |
+| **In progress** | None. |
 | **Blockers** | None. Phase 2 waits on the two destination URLs from the owner. |
-| **Live site** | https://status.dunamismax.com serves release `a89a05a` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-30 13:00 UTC with the contract deploy (Phase 7, migration `0001`); `/healthz` reports that commit. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 92 services and 12 projects in about 2 s, and `/incidents.atom` is live. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured, and repository alerts are off (`STATUS_ALERT_PROJECTS` unset) |
-| **`main`** | `a89a05a` is deployed; the commits after it change only this plan and its evidence. `main` pushes to GitHub and Codeberg together. |
+| **Live site** | https://status.dunamismax.com serves release `3881399` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-30 at 22:59 UTC with the contract deploy. The migration was a no-op and `/healthz` reports the release. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 97 service checks and 13 projects, and `/incidents.atom` is live. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured, and repository alerts are off (`STATUS_ALERT_PROJECTS` unset) |
+| **`main`** | `3881399` is deployed with HollerKey monitoring. `main` pushes to GitHub and Codeberg together. |
 | **Last updated** | 2026-11-30 |
 
 ## How to work this file
@@ -1514,7 +1514,10 @@ Newest first. Keep eight.
   voice unit measures process health. A separate end-to-end audio check
   depends on outside clients reaching the media port. Evidence: inventory
   and catalog tests, the full suite with disposable PostgreSQL 18,
-  dependency audit, and the external website probe.
+  dependency audit, and the external website probe. Deployed `3881399` at
+  22:59 UTC. The database migration was a no-op and the history digests
+  matched. Candidate, loopback and public smoke checks passed. The live
+  snapshot recorded all 97 service checks and 13 projects as operational.
 
 - **2026-11-30 · Phase 7 deployed (7.10).** Owner request: deploy with root
   access to the VM. Built `a89a05a` as sawyer and deployed it with the
