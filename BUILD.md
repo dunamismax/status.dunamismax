@@ -1254,8 +1254,10 @@ formatting diff never hides a logic change.
   500); the database suite holds the advisory lock and gets
   `already-running`. `probe` is covered by the message test only: every
   probe catches its own errors. `docs/production.md` lists the kinds.
-- [ ] `/api/incidents.json` reads incidents and maintenance together
+- [x] `/api/incidents.json` reads incidents and maintenance together
   (`Promise.all`), as the `/incidents` page already does. Response unchanged.
+  Evidence (2026-11-30): a built-server test with slow fake reads sees both
+  in flight at once and the same `{incidents, maintenance}` body.
 - [ ] One `<h1>` per page. `Section.svelte` always renders an `<h1>` and the
   first-section spacing, so `/incidents` has two and `/operator` three. Later
   sections use `<h2>`; a test on the built pages asserts one `<h1>` on every
