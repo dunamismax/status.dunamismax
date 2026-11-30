@@ -665,3 +665,11 @@ test('every page has exactly one h1, and the incidents API reads both models tog
  assert.deepEqual(await r.json(), {incidents: [], maintenance: []});
  assert.equal(most, 2);
 });
+
+test('.env.example names every setting config() reads', async () => {
+ const source = await readFile('src/lib/config.ts', 'utf8');
+ const example = await readFile('.env.example', 'utf8');
+ const settings = new Set(source.match(/STATUS_[A-Z_]+/g));
+ assert.ok(settings.size >= 11);
+ for (const name of settings) assert.match(example, new RegExp('^#? ?' + name + '=', 'm'), `${name} is missing from .env.example`);
+});

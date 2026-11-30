@@ -161,7 +161,7 @@ The collector includes every public website and app endpoint, every
 application unit (Node, Python and Go services, Umami and the bot), PostgreSQL,
 Docker, Caddy, access services, DDNS and its timer, RustDesk's three TCP
 listeners, cleanup, installer builder, backup and restore-check jobs and timers,
-and the fourteen repositories behind them. The inventory was last reconciled
+and the repositories behind them. The inventory was last reconciled
 against the host's running units, timers, Caddy sites, containers and listening
 ports on 2026-11-22. Day by Word (`daybyword-web.service`) and Field Cadence
 (`fieldcadence.service`) have been host units on the host PostgreSQL cluster
@@ -176,7 +176,7 @@ the unit check is its evidence. `caddy-release-check.timer` is checked as a
 timer only: its job writes no completion record. The Imaging Services
 demo is checked through `/healthz`, which answers only after loading its pages
 from its content store and must report `ok` and name that store. Every public
-host name gets a certificate check, including the ten `www.` names that only
+host name gets a certificate check, including every `www.` name that only
 redirect to their site (`redirectHosts` in the inventory): Caddy holds a separate
 certificate for each, so one can lapse while the site itself stays healthy. Add a
 name there whenever a Caddy site gains a redirect host. Umami serves only C From The Ground Up and is checked
@@ -229,7 +229,7 @@ A project's state describes its working checkout under `/home/sawyer/github`:
 uncommitted changes, or commits ahead of or behind the upstream the checkout
 last recorded (the collector never fetches). That is not what the site serves.
 A deploy builds from `origin/main`, so the checkout can be behind while the
-site runs the newest commit. For the eleven sites with a release directory the
+site runs the newest commit. For each site with a release directory the
 probe therefore also reads `current/REVISION` and adds a note to the reason:
 the deployed release is the upstream tip, upstream is some commits past it
 (usually the deployment's own evidence commit), or it is not in the recorded

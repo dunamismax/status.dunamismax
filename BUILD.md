@@ -79,7 +79,7 @@ owner's approval, and record the change here.
 | D-3 | **Stack** (Phase 1, 2026-11-20): SvelteKit 3 · Svelte 5 · TypeScript · Tailwind CSS 4 · PostgreSQL 18 + Drizzle ORM · Node (adapter-node) · Caddy. Every page is server-rendered with `csr = false` and ships no browser JavaScript. Prerendering and adapter-static are for content-only sites, not this live observer. |
 | D-4 | **Database** (Phase 0, 2026-11-02): native, loopback-only PostgreSQL 18, database `status_dunamismax`, schema `app`, with separate owner (NOLOGIN), migration, web and collector roles. Drizzle owns the schema through reviewed migrations and the owner-only runner, never `drizzle-kit push` or startup migrations. The web role reads exactly four models, and future tables get no default web access. |
 | D-5 | **Collector** stays the TypeScript CLI on a host systemd timer: no Python rewrite, no Docker access and no wider repository ACLs. Existing Python recovery and probe utilities stay. |
-| D-6 | **Hosting** stays on ubuntu-vm under systemd: immutable releases in `/srv/www/status.dunamismax.com/releases/<commit>` with an atomic `current`, web on 127.0.0.1:4313, candidates on 127.0.0.1:14313. Units are `status-dunamismax.service` and `status-dunamismax-collector.{timer,service}`, on the shared runtime `/opt/node-runtime`, with role env in `/etc/web-apps/status_dunamismax/` and settings in `/etc/status-dunamismax/`. No Compose or container migration. |
+| D-6 | **Hosting** stays on ubuntu-vm under systemd: immutable releases in `/srv/www/status.dunamismax.com/releases/<commit>` with an atomic `current`, web on 127.0.0.1:4313. Units are `status-dunamismax.service` and `status-dunamismax-collector.{timer,service}`. The runtime, the candidate port and the settings directory are D-14's (Node 26.13.1 in `/opt/node-26`, a candidate on the first free port in 127.0.0.1:4400–4499, every setting in `/etc/web-apps/status_dunamismax/`), which replaced the shared runtime, port 14313 and `/etc/status-dunamismax/` named here before. No Compose or container migration. |
 | D-7 | **Caddy and DNS.** DNS is owner-managed, DNS-only Cloudflare records pointing at the server; Caddy obtains its own Let's Encrypt certificates with the custom binary `/usr/local/lib/caddy/caddy`. There is no Cloudflare DNS challenge, plugin, token or proxy work, and agents never change Cloudflare settings. |
 | D-8 | **Conditional additions.** Hydration, form actions, remote functions or shadcn-svelte need a concrete interactive feature plus a CSP and smoke review. Better Auth only for requested accounts, the Vercel AI SDK only for a needed LLM feature, Swift only for a requested Apple client (which would call the HTTPS APIs), Python with uv and ruff only where it is the right tool. None is needed now. |
 | D-9 | **Privacy.** The source is public on GitHub and Codeberg (owner, 2026-11-22), so nothing private is ever committed. Public routes never show private paths, arguments, environment values, credentials, topology, database names, logs or stack traces. |
@@ -1311,14 +1311,21 @@ outside the four models the web role already reads.
 
 ### 7.9 Documentation sync
 
-- [ ] README and `docs/production.md` match the inventory after 3.9: eight
+- [x] README and `docs/production.md` match the inventory after 3.9: eight
   `www.` names (they say ten), twelve repositories (fourteen) and ten sites
   with a release directory (eleven). Where a count can drift again, drop the
   number or add a test that ties the prose to the inventory.
-- [ ] `.env.example` lists every collector setting, including
+  Evidence (2026-11-30): the counts are dropped ("every `www.` name", "every
+  checkout", "each site with a release directory"); the inventory tests
+  already pin the numbers themselves.
+- [x] `.env.example` lists every collector setting, including
   `STATUS_ALERT_WEBHOOK_FORMAT` and `STATUS_ALERT_CONFIRMATIONS`, which it
   lacks, and any setting this phase adds.
-- [ ] This file agrees with itself. D-6 still names the candidate port, the
+  Evidence: added with 7.1 (`STATUS_ALERT_WEBHOOK_FORMAT`,
+  `STATUS_ALERT_PROJECTS`, `STATUS_ALERT_CONFIRMATIONS`); a test now reads
+  every `STATUS_*` name in `src/lib/config.ts` and requires it in
+  `.env.example`.
+- [x] This file agrees with itself. D-6 still names the candidate port, the
   shared runtime path and the settings directory that D-14 replaced: reword
   it to point at D-14 (a correction of facts already decided, recorded in the
   handoff entry). In the ideas inbox, "Field Cadence host evidence" predates
@@ -1326,11 +1333,21 @@ outside the four models the web role already reads.
   cut it down to what is still missing. Check on the VM whether the three
   backup jobs named under "Completion markers" now write them, and update or
   remove that idea.
-- [ ] Working checkouts hold no leftovers from earlier stacks: the empty
+  Evidence: D-6 now names only what it still decides and points at D-14 for
+  the runtime, candidate port and settings directory (a correction of facts,
+  not a new decision). Checked on the VM 2026-11-30: `/var/lib/ops-success`
+  holds markers for the C From The Ground Up, vincentsawyer.org and Day by
+  Word backups (written 11:52, 05:43 and 03:20 UTC that day), so that idea is
+  removed; Field Cadence still has only `fieldcadence.service`, so its idea
+  now says just that the backup job and jobs timer are missing.
+- [x] Working checkouts hold no leftovers from earlier stacks: the empty
   `bin/`, `cmd/` and `sql/` directories and the compiled files of the deleted
   history transfer tool under `deploy/__pycache__/`. They are untracked and
   ignored, so there is nothing to commit; check each checkout that is in use
   and say which were cleaned.
+  Evidence: the owner's Mac checkout had the three empty directories and two
+  `history-transfer` `.pyc` files in `deploy/__pycache__/`; all removed. The
+  VM checkout (`~/github/status.dunamismax`) had none of them.
 
 ### 7.10 Deploy and observe
 
@@ -1353,10 +1370,6 @@ changes scope, when you pick it up.
 
 - **Drizzle 1.0.** Its `pull --init` baseline would replace the runner's own
   baseline recording; see Q-2.
-- **Completion markers for the newer backup jobs.** The C From The Ground Up,
-  vincentsawyer.org and Day by Word jobs do not write `/var/lib/ops-success`
-  markers, so after a reboot they read unknown until their next run. Adding the
-  `ExecStartPost` marker is host work in ubuntu-vm-backup.
 - **External probe cadence.** Checked 2026-11-21: `external-probe.yml` asks for
   a run every 30 minutes, but GitHub started only 12 between 2026-11-17 and
   2026-11-20, six to nine hours apart, all passing. `http3-probe.yml` is manual
@@ -1370,10 +1383,11 @@ changes scope, when you pick it up.
   vincentsawyer.org's shared media in `/srv/www` (25 GB). The daily cleanup job
   removes build candidates only after 14 days, so busy deploy days fill the disk
   again; a shorter window is host work in ubuntu-vm-backup and the owner's call.
-- **Field Cadence host evidence.** It has no backup job, no installed jobs
-  timer and no health route that touches its database, so the status page can
-  only vouch for its static page and certificates. When the project adds them,
-  add the units and a health check to the inventory.
+- **Field Cadence host evidence.** Since 3.8 its unit is checked and its
+  `/healthz` check reads its database. It still has no backup job or jobs
+  timer of its own (checked 2026-11-30: only `fieldcadence.service`); the
+  host's daily backup covers its database and release. When the project adds
+  them, add the units to the inventory.
 - **Backup repository worktree.** Between its snapshot commits the
   ubuntu-vm-backup checkout is dirty (refreshed dumps and completion markers
   not yet committed): 26 of its first 39 project checks on 2026-11-21 read

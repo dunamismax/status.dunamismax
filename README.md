@@ -110,11 +110,11 @@ It covers:
   verification, and the timer of the daily Caddy release comparison. Docker
   runs only RustDesk; no site runs in a container.
 - **Certificates:** expiry and a verified handshake for every public host name,
-  including the ten `www.` names that only redirect, since each holds its own
+  including every `www.` name that only redirects, since each holds its own
   certificate.
 - **Host health:** root disk, available memory and memory pressure, and the size
   of the backup Git store.
-- **Repositories:** the fourteen checkouts behind running sites, apps and backups,
+- **Repositories:** every checkout behind a running site, app or backup,
   read-only: branch, upstream, dirty state, commit age and BUILD.md progress.
   Quiet repositories stay healthy. A project's state describes its working
   checkout on the host. The release a site has deployed is named separately
