@@ -27,6 +27,8 @@ export const properties: Property[] = [
     primary: 'rivermindpoker-com', checks: ['rivermindpoker-api', cert('rivermindpoker.com'), cert('www.rivermindpoker.com'), 'rivermind-poker-web', 'rivermind-poker-voice'], projects: ['rivermind-poker'] },
   { id: 'hollerkey', name: 'HollerKey', url: 'https://hollerkey.com', summary: 'Push-to-talk voice rooms',
     primary: 'hollerkey-com', checks: [cert('hollerkey.com'), cert('www.hollerkey.com'), 'hollerkey-web', 'hollerkey-voice'], projects: ['hollerkey'] },
+  { id: 'feltprep', name: 'FeltPrep', url: 'https://feltprep.com', summary: 'Postflop GTO poker solver and study workbench',
+    primary: 'feltprep-com', checks: [cert('feltprep.com'), cert('www.feltprep.com'), 'feltprep-api'], projects: ['feltprep'] },
   { id: 'cfromthegroundup', name: 'C From The Ground Up', url: 'https://cfromthegroundup.com', summary: 'Free 38-lesson C course, with analytics',
     primary: 'cfromthegroundup-com', checks: ['cfromthegroundup-analytics', cert('cfromthegroundup.com'), cert('www.cfromthegroundup.com'), 'cfromthegroundup', 'umami', ...job('cfromthegroundup-backup')], projects: ['c-from-the-ground-up'] },
   { id: 'daybyword', name: 'Day by Word', url: 'https://daybyword.com', summary: 'Bible reading plans and progress',

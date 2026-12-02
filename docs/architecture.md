@@ -55,7 +55,7 @@ writes succeed.
 
 A collector pass runs three lanes side by side (`collect()` in
 `src/collector/probes.ts`, with `mapLimit` from `limit.ts`): the network probes,
-at most eight in flight (15 HTTP, 3 TCP and 21 certificate probes); local host
+at most eight in flight (16 HTTP, 3 TCP and 23 certificate probes); local host
 evidence in order (one batched `systemctl show` for every unit, the Caddy
 adapt and its `show`, DDNS, `df`, memory and `du`); and the repositories, at
 most four in flight, each repository's git calls in order. A git call that
@@ -64,9 +64,9 @@ its own deadline and measures its own latency; `snapshot()` sorts services and
 projects by name, so the stored order does not depend on which finished first.
 
 Worst case for a full network outage, against the unit's `TimeoutStartSec=4min`
-(240 s). In order, the network probes alone could take 15 × 5 + 21 × 5 + 3 × 3
-= 189 s. With eight in flight, a pool's makespan is at most the total divided
-by eight plus the longest single probe: 189 / 8 + 5 ≈ 29 s. Local evidence does
+(240 s). In order, the network probes alone could take 16 × 5 + 23 × 5 + 3 × 3
+= 204 s. With eight in flight, a pool's makespan is at most the total divided
+by eight plus the longest single probe: 204 / 8 + 5 ≈ 31 s. Local evidence does
 not depend on the network and normally takes well under a second, but even with
 every local command at its five-second deadline the host lane is bounded by
 six commands (one `systemctl show` for all units instead of 51, two for Caddy,

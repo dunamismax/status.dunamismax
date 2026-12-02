@@ -13,7 +13,7 @@ a contract: see [Format contract](#format-contract).
 | --- | --- |
 | **Current phase** | [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps) is complete and deployed (`a89a05a`, 2026-11-30). Phases 1, 3, 4, 5 and 6 are complete and deployed. Only [Phase 2](#phase-2--live-alert-delivery) is open, and it waits on the owner |
 | **Next step** | **2.1** waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2), with `STATUS_ALERT_PROJECTS` left unset. Open with the owner: Q-5 (7.4 measured `rollups` at about 0.57 GB a year), and whether the four repositories with uncommitted work also lose their rollback tooling (4.3) |
-| **In progress** | None. |
+| **In progress** | FeltPrep monitoring is verified in the repository and awaits the live deployment. |
 | **Blockers** | None. Phase 2 waits on the two destination URLs from the owner. |
 | **Live site** | https://status.dunamismax.com serves release `3881399` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-30 at 22:59 UTC with the contract deploy. The migration was a no-op and `/healthz` reports the release. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 97 service checks and 13 projects, and `/incidents.atom` is live. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured, and repository alerts are off (`STATUS_ALERT_PROJECTS` unset) |
 | **`main`** | `3881399` is deployed with HollerKey monitoring. `main` pushes to GitHub and Codeberg together. |
@@ -1508,6 +1508,12 @@ changes scope, when you pick it up.
 
 Newest first. Keep eight.
 
+- **2026-12-02 · Add FeltPrep to monitoring.** Added the `/healthz` site and
+  database check (`feltprep-com`), `feltprep-api.service` unit check, TLS
+  certificates for `feltprep.com` and `www.feltprep.com`, the `feltprep`
+  checkout and `/srv/feltprep.com/current` release revision, and `feltprep.com`
+  in the external website probe.
+
 - **2026-11-30 · Add HollerKey to monitoring.** Added the web health and
   database check, web and voice systemd units, two TLS certificates, the
   checkout and release revision, and the independent website probe. The
@@ -1601,18 +1607,3 @@ Newest first. Keep eight.
   after the backup fix stored 104 of 104 services and all 14 projects
   operational (evidence under 3.8). Next: 2.1, still waiting on the owner's
   healthchecks.io ping URL and Discord webhook URL.
-- **2026-11-21 · RiverMind Poker's health check (3.7).** Owner request after
-  a host reboot review: the overview had read "some public endpoints are
-  degraded" since 16:07 UTC for one check, `rivermindpoker-com`, although the
-  site was healthy. RiverMind's `/healthz` has answered the host contract's
-  JSON since its 16:04 UTC deploy and the check still wanted a bare `ok`. It
-  now requires `status` and `database` to be `ok`. Checks run: `pnpm run
-  check`, `db:check`, `pnpm test` (30 passed, 2 skipped), `tests/postgres.sh`
-  (32/32), build, shell and Python syntax, `git diff --check`. Noticed and not
-  changed: `docs/production.md` and an inventory test comment still say Day by
-  Word and Field Cadence run in Docker, and the inventory has no unit check
-  for `fieldcadence.service` or `daybyword-web.service`; both sites moved to
-  systemd units on 2026-11-21. Deployed `f941edc` at 20:03 UTC; the deploy's
-  run and the next scheduled run both stored the check as operational and the
-  overview reads all operational (evidence under 3.7). Next action: 2.1 as
-  before.
