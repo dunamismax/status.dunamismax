@@ -13,11 +13,11 @@ a contract: see [Format contract](#format-contract).
 | --- | --- |
 | **Current phase** | [Phase 7](#phase-7--review-hardening-and-overview-improvements) (the 2026-11-30 code review turned into steps) is complete and deployed (`a89a05a`, 2026-11-30). Phases 1, 3, 4, 5 and 6 are complete and deployed. Only [Phase 2](#phase-2--live-alert-delivery) is open, and it waits on the owner |
 | **Next step** | **2.1** waits on the owner: the healthchecks.io ping URL and the Discord webhook URL; then the test alert, a deliberately missed heartbeat and its recovery, and the production settings (2.2), with `STATUS_ALERT_PROJECTS` left unset. Open with the owner: Q-5 (7.4 measured `rollups` at about 0.57 GB a year), and whether the four repositories with uncommitted work also lose their rollback tooling (4.3) |
-| **In progress** | FeltPrep monitoring is verified in the repository and awaits the live deployment. |
+| **In progress** | None. |
 | **Blockers** | None. Phase 2 waits on the two destination URLs from the owner. |
-| **Live site** | https://status.dunamismax.com serves release `3881399` on Node 26.13.1 (`/opt/node-26`), deployed 2026-11-30 at 22:59 UTC with the contract deploy. The migration was a no-op and `/healthz` reports the release. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 97 service checks and 13 projects, and `/incidents.atom` is live. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured, and repository alerts are off (`STATUS_ALERT_PROJECTS` unset) |
-| **`main`** | `3881399` is deployed with HollerKey monitoring. `main` pushes to GitHub and Codeberg together. |
-| **Last updated** | 2026-11-30 |
+| **Live site** | https://status.dunamismax.com serves release `51c0dd9` on Node 26.13.1 (`/opt/node-26`), deployed 2026-12-02 at 19:10 UTC with the contract deploy. The migration was a no-op and `/healthz` reports the release. It sends `Strict-Transport-Security: max-age=31536000` (D-13); each run stores 101 service checks and 14 projects, and `/incidents.atom` is live. Releases fix forward (D-12, D-14); the deploy prints its evidence and logs `web-deploy` to the journal, and keeps a pre-migration dump in `/var/backups/status.dunamismax.com/`. No alert webhook or heartbeat is configured, and repository alerts are off (`STATUS_ALERT_PROJECTS` unset) |
+| **`main`** | `51c0dd9` is deployed with FeltPrep monitoring. `main` pushes to GitHub and Codeberg together. |
+| **Last updated** | 2026-12-02 |
 
 ## How to work this file
 
@@ -1512,7 +1512,11 @@ Newest first. Keep eight.
   database check (`feltprep-com`), `feltprep-api.service` unit check, TLS
   certificates for `feltprep.com` and `www.feltprep.com`, the `feltprep`
   checkout and `/srv/feltprep.com/current` release revision, and `feltprep.com`
-  in the external website probe.
+  in the external website probe. Evidence: 49/49 tests with disposable
+  PostgreSQL 18 and external website probe passed. Deployed `51c0dd9` at 19:10
+  UTC: no-op migration with unchanged history digests, candidate/loopback/public
+  smoke passed, and all 101 service checks (including all 4 FeltPrep checks)
+  recorded operational.
 
 - **2026-11-30 · Add HollerKey to monitoring.** Added the web health and
   database check, web and voice systemd units, two TLS certificates, the
