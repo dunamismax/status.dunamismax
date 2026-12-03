@@ -163,7 +163,7 @@ Docker, Caddy, access services, DDNS and its timer, RustDesk's three TCP
 listeners, cleanup, installer builder, backup and restore-check jobs and timers,
 and the repositories behind them. The inventory was last reconciled
 against the host's running units, timers, Caddy sites, containers and listening
-ports on 2026-12-02. Day by Word (`daybyword-web.service`) and Field Cadence
+ports on 2026-12-03. Day by Word (`daybyword-web.service`) and Field Cadence
 (`fieldcadence.service`) have been host units on the host PostgreSQL cluster
 since 2026-11-21: each has a unit check, and each is probed through `/healthz`,
 which must report both the app and its database as `ok`, so the check exercises
@@ -177,7 +177,9 @@ units, the web `/healthz` database response, and certificates for the apex and
 `www`. The voice unit check measures process health. End-to-end audio requires a
 separate external client check. FeltPrep is checked through `feltprep-api.service`,
 its `/healthz` database response, certificates for `feltprep.com` and
-`www.feltprep.com`, and `/srv/feltprep.com/current`. `caddy-release-check.timer` is checked as a
+`www.feltprep.com`, and `/srv/feltprep.com/current`. FileFerry is checked
+through `fileferry-web.service`, its `/healthz` database response, certificates
+for `fileferry.app` and `www.fileferry.app`, and `/srv/fileferry.app/current`. `caddy-release-check.timer` is checked as a
 timer only: its job writes no completion record. The Imaging Services
 demo is checked through `/healthz`, which answers only after loading its pages
 from its content store and must report `ok` and name that store. Every

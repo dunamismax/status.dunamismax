@@ -9,7 +9,7 @@ import urllib.request
 SITES = (
     "dunamismax.com", "rivermindpoker.com", "cfromthegroundup.com", "daybyword.com",
     "vincentsawyer.org", "graceandfootnotes.com", "xrayservice.net", "demo.xrayservice.net", "fieldcadence.app",
-    "hollerkey.com", "feltprep.com", "status.dunamismax.com",
+    "hollerkey.com", "feltprep.com", "fileferry.app", "status.dunamismax.com",
 )
 
 def fresh(value, now=None):

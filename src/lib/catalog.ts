@@ -29,6 +29,8 @@ export const properties: Property[] = [
     primary: 'hollerkey-com', checks: [cert('hollerkey.com'), cert('www.hollerkey.com'), 'hollerkey-web', 'hollerkey-voice'], projects: ['hollerkey'] },
   { id: 'feltprep', name: 'FeltPrep', url: 'https://feltprep.com', summary: 'Postflop GTO poker solver and study workbench',
     primary: 'feltprep-com', checks: [cert('feltprep.com'), cert('www.feltprep.com'), 'feltprep-api'], projects: ['feltprep'] },
+  { id: 'fileferry', name: 'FileFerry', url: 'https://fileferry.app', summary: 'Zero-knowledge encrypted ephemeral file transfer',
+    primary: 'fileferry-app', checks: [cert('fileferry.app'), cert('www.fileferry.app'), 'fileferry-web'], projects: ['fileferry'] },
   { id: 'cfromthegroundup', name: 'C From The Ground Up', url: 'https://cfromthegroundup.com', summary: 'Free 38-lesson C course, with analytics',
     primary: 'cfromthegroundup-com', checks: ['cfromthegroundup-analytics', cert('cfromthegroundup.com'), cert('www.cfromthegroundup.com'), 'cfromthegroundup', 'umami', ...job('cfromthegroundup-backup')], projects: ['c-from-the-ground-up'] },
   { id: 'daybyword', name: 'Day by Word', url: 'https://daybyword.com', summary: 'Bible reading plans and progress',

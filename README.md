@@ -97,7 +97,7 @@ It covers:
 
 - **Public HTTPS:** the public catalog’s sites, each through evidence that a
   blank page or the wrong virtual host cannot fake: dunamismax.com, Grace and
-  Footnotes, Day by Word, Field Cadence, HollerKey, FeltPrep and this status page (health with its
+  Footnotes, Day by Word, Field Cadence, HollerKey, FeltPrep, FileFerry and this status page (health with its
   database), RiverMind Poker (health with its database, and the table
   server's public config), C From The Ground Up (health with its database,
   and its Umami analytics script), xrayservice.net (health status), its email
@@ -105,7 +105,7 @@ It covers:
   executable signature), the Imaging Services demo (health with its content
   store) and vincentsawyer.org (its canonical link).
 - **Host services:** every application unit, including the separate web and
-  voice units for HollerKey and RiverMind Poker, FeltPrep (`feltprep-api`), Day by Word, Field Cadence and Umami, PostgreSQL, Caddy (including parse and reload evidence),
+  voice units for HollerKey and RiverMind Poker, FeltPrep (`feltprep-api`), FileFerry (`fileferry-web`), Day by Word, Field Cadence and Umami, PostgreSQL, Caddy (including parse and reload evidence),
   Docker, access services, DDNS recency, RustDesk's three TCP listeners
   (connect only) and every maintenance, backup and restore-check job with its
   timer, including the off-site media backup and its monthly full

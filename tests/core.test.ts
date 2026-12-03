@@ -248,7 +248,7 @@ test('every catalogued site check and repository exists in the collector invento
  assert.equal(units.find(t => t.id === 'media-backup')?.maxAgeMinutes, 26*60);
  assert.equal(units.find(t => t.id === 'media-backup-verify')?.maxAgeMinutes, 37*24*60);
  assert.ok(units.some(t => t.id === 'media-backup-timer'));
- for (const host of ['fieldcadence.app', 'www.fieldcadence.app', 'hollerkey.com', 'www.hollerkey.com', 'feltprep.com', 'www.feltprep.com']) assert.ok(hosts.has(host));
+ for (const host of ['fieldcadence.app', 'www.fieldcadence.app', 'hollerkey.com', 'www.hollerkey.com', 'feltprep.com', 'www.feltprep.com', 'fileferry.app', 'www.fileferry.app']) assert.ok(hosts.has(host));
  assert.ok(repos.has('fieldcadence'));
  assert.deepEqual(projects('/repos').find(p => p.id === 'hollerkey'), {
   id: 'hollerkey', repo: 'hollerkey', url: 'https://hollerkey.com', path: '/repos/hollerkey', release: '/srv/hollerkey.com/current',
@@ -256,14 +256,17 @@ test('every catalogued site check and repository exists in the collector invento
  assert.deepEqual(projects('/repos').find(p => p.id === 'feltprep'), {
   id: 'feltprep', repo: 'feltprep', url: 'https://feltprep.com', path: '/repos/feltprep', release: '/srv/feltprep.com/current',
  });
+ assert.deepEqual(projects('/repos').find(p => p.id === 'fileferry'), {
+  id: 'fileferry', repo: 'fileferry', url: 'https://fileferry.app', path: '/repos/fileferry', release: '/srv/fileferry.app/current',
+ });
  // Each long-running application unit is checked directly on its site's card.
- for (const [unit, card] of [['daybyword-web', 'daybyword'], ['fieldcadence', 'fieldcadence'], ['rivermind-poker-voice', 'rivermind-poker'], ['hollerkey-web', 'hollerkey'], ['hollerkey-voice', 'hollerkey'], ['feltprep-api', 'feltprep']] as const) {
+ for (const [unit, card] of [['daybyword-web', 'daybyword'], ['fieldcadence', 'fieldcadence'], ['rivermind-poker-voice', 'rivermind-poker'], ['hollerkey-web', 'hollerkey'], ['hollerkey-voice', 'hollerkey'], ['feltprep-api', 'feltprep'], ['fileferry-web', 'fileferry']] as const) {
   const target = units.find(t => t.id === unit);
   assert.deepEqual(target, {id: unit, unit: unit + '.service', group: 'Application services'});
   assert.ok(properties.find(p => p.id === card)?.checks.includes(unit), `${unit} is not on the ${card} card`);
  }
  // These sites answer the host contract's health JSON, so their checks exercise the database.
- for (const [id, host] of [['daybyword-com', 'daybyword.com'], ['fieldcadence-app', 'fieldcadence.app'], ['hollerkey-com', 'hollerkey.com'], ['feltprep-com', 'feltprep.com']] as const) {
+ for (const [id, host] of [['daybyword-com', 'daybyword.com'], ['fieldcadence-app', 'fieldcadence.app'], ['hollerkey-com', 'hollerkey.com'], ['feltprep-com', 'feltprep.com'], ['fileferry-app', 'fileferry.app']] as const) {
   const target = httpTargets.find(t => t.id === id);
   assert.equal(target?.probeUrl, `https://${host}/healthz`);
   assert.equal(target?.evidence, contractHealth);
