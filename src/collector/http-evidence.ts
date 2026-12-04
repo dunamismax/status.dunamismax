@@ -31,8 +31,8 @@ export const rivermindHealth: HttpEvidence = body => {
 
 /**
  * The host web platform contract's `/healthz`: the app and its database
- * reported separately. Day by Word and Field Cadence answer this way too, so
- * their checks exercise the database, which their home pages do not.
+ * reported separately. Day by Word answers this way too, so its check
+ * exercises the database.
  */
 export const contractHealth: HttpEvidence = body => {
   const data = jsonObject(body);

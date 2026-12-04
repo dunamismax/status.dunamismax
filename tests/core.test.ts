@@ -239,7 +239,7 @@ test('every catalogued site check and repository exists in the collector invento
  assert.equal(new Set(serviceIds).size, serviceIds.length);
  assert.equal(repos.size, projects('/repos').length);
  for (const host of ['cfromthegroundup.com', 'daybyword.com', 'rivermindpoker.com', 'vincentsawyer.org', 'data.xrayservice.net']) assert.ok(hosts.has(host));
- for (const unit of ['rivermind-poker-voice', 'fieldcadence', 'rivermind-poker-web', 'umami', 'daybyword-backup', 'daybyword-restore-check-timer', 'caddy-release-check-timer']) assert.ok(units.some(t => t.id === unit));
+ for (const unit of ['rivermind-poker-voice', 'rivermind-poker-web', 'umami', 'daybyword-backup', 'daybyword-restore-check-timer', 'caddy-release-check-timer']) assert.ok(units.some(t => t.id === unit));
  // The retired Python table server is stopped on purpose (rollback only), so it is not a check.
  assert.ok(!units.some(t => t.unit === 'rivermind-poker.service'));
  assert.equal(units.find(t => t.id === 'daybyword-restore-check')?.maxAgeMinutes, 32*24*60);
@@ -248,8 +248,7 @@ test('every catalogued site check and repository exists in the collector invento
  assert.equal(units.find(t => t.id === 'media-backup')?.maxAgeMinutes, 26*60);
  assert.equal(units.find(t => t.id === 'media-backup-verify')?.maxAgeMinutes, 37*24*60);
  assert.ok(units.some(t => t.id === 'media-backup-timer'));
- for (const host of ['fieldcadence.app', 'www.fieldcadence.app', 'hollerkey.com', 'www.hollerkey.com', 'feltprep.com', 'www.feltprep.com', 'fileferry.app', 'www.fileferry.app']) assert.ok(hosts.has(host));
- assert.ok(repos.has('fieldcadence'));
+ for (const host of ['hollerkey.com', 'www.hollerkey.com', 'feltprep.com', 'www.feltprep.com', 'fileferry.app', 'www.fileferry.app']) assert.ok(hosts.has(host));
  assert.deepEqual(projects('/repos').find(p => p.id === 'hollerkey'), {
   id: 'hollerkey', repo: 'hollerkey', url: 'https://hollerkey.com', path: '/repos/hollerkey', release: '/srv/hollerkey.com/current',
  });
@@ -260,13 +259,13 @@ test('every catalogued site check and repository exists in the collector invento
   id: 'fileferry', repo: 'fileferry', url: 'https://fileferry.app', path: '/repos/fileferry', release: '/srv/fileferry.app/current',
  });
  // Each long-running application unit is checked directly on its site's card.
- for (const [unit, card] of [['daybyword-web', 'daybyword'], ['fieldcadence', 'fieldcadence'], ['rivermind-poker-voice', 'rivermind-poker'], ['hollerkey-web', 'hollerkey'], ['hollerkey-voice', 'hollerkey'], ['feltprep-api', 'feltprep'], ['fileferry-web', 'fileferry']] as const) {
+ for (const [unit, card] of [['daybyword-web', 'daybyword'], ['rivermind-poker-voice', 'rivermind-poker'], ['hollerkey-web', 'hollerkey'], ['hollerkey-voice', 'hollerkey'], ['feltprep-api', 'feltprep'], ['fileferry-web', 'fileferry']] as const) {
   const target = units.find(t => t.id === unit);
   assert.deepEqual(target, {id: unit, unit: unit + '.service', group: 'Application services'});
   assert.ok(properties.find(p => p.id === card)?.checks.includes(unit), `${unit} is not on the ${card} card`);
  }
  // These sites answer the host contract's health JSON, so their checks exercise the database.
- for (const [id, host] of [['daybyword-com', 'daybyword.com'], ['fieldcadence-app', 'fieldcadence.app'], ['hollerkey-com', 'hollerkey.com'], ['feltprep-com', 'feltprep.com'], ['fileferry-app', 'fileferry.app']] as const) {
+ for (const [id, host] of [['daybyword-com', 'daybyword.com'], ['hollerkey-com', 'hollerkey.com'], ['feltprep-com', 'feltprep.com'], ['fileferry-app', 'fileferry.app']] as const) {
   const target = httpTargets.find(t => t.id === id);
   assert.equal(target?.probeUrl, `https://${host}/healthz`);
   assert.equal(target?.evidence, contractHealth);

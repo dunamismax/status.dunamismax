@@ -14,7 +14,6 @@ const existingSites:HttpTarget[] = ([
 export const httpTargets:HttpTarget[] = [
  ...existingSites,
  {id:'imagingservices-demo',name:'demo.xrayservice.net',publicUrl:'https://demo.xrayservice.net',probeUrl:'https://demo.xrayservice.net/healthz',expectedStatus:200,evidence:imagingHealth},
- {id:'fieldcadence-app',name:'Field Cadence',publicUrl:'https://fieldcadence.app/',probeUrl:'https://fieldcadence.app/healthz',expectedStatus:200,evidence:contractHealth},
  {id:'xrayservice-installer',name:'XrayService Windows installer',publicUrl:'https://xrayservice.net/download',probeUrl:'https://xrayservice.net/download',expectedStatus:206,evidence:installerRange,range:'bytes=0-1'},
  {id:'xrayservice-data',name:'XrayService email assets',publicUrl:'https://data.xrayservice.net/robots.txt',probeUrl:'https://data.xrayservice.net/robots.txt',expectedStatus:200,bodyToken:'User-agent:'},
  {id:'cfromthegroundup-com',name:'C From The Ground Up',publicUrl:'https://cfromthegroundup.com/',probeUrl:'https://cfromthegroundup.com/healthz',expectedStatus:200,evidence:cfromthegroundupHealth},
@@ -29,7 +28,7 @@ export const httpTargets:HttpTarget[] = [
 ];
 // Hosts that only redirect to their site. Caddy holds a separate certificate for
 // each, so each gets its own certificate check.
-export const redirectHosts:string[] = ['cfromthegroundup.com','daybyword.com','dunamismax.com','feltprep.com','fieldcadence.app','fileferry.app','graceandfootnotes.com','hollerkey.com','rivermindpoker.com','vincentsawyer.org','xrayservice.net'].map(host=>'www.'+host);
+export const redirectHosts:string[] = ['cfromthegroundup.com','daybyword.com','dunamismax.com','feltprep.com','fileferry.app','graceandfootnotes.com','hollerkey.com','rivermindpoker.com','vincentsawyer.org','xrayservice.net'].map(host=>'www.'+host);
 /** Every public host name served here: the probed ones first, then the redirect-only ones. */
 export const certificateHosts=():string[] => [...new Set([...httpTargets.flatMap(t=>[new URL(t.publicUrl).hostname,new URL(t.probeUrl).hostname]),...redirectHosts])];
 // Daily jobs must have succeeded within 26 hours; the weekly installer build
@@ -41,9 +40,9 @@ export const units:UnitTarget[] = [
  {id:'status-dunamismax-web',unit:'status-dunamismax.service',group:'Application services'},
  // RiverMind Poker is two units: rivermind-poker-web has served the pages, the API and the
  // tables since its 2026-11-21 cutover, and rivermind-poker-voice relays table voice (it has
- // no public HTTP health route, so its unit is its evidence). Day by Word and Field Cadence
- // left Docker Compose for host units on 2026-11-21.
- ...['dunamismax','graceandfootnotes','imagingservices','xrayservice-web','vincentsawyer-web','cfromthegroundup','daybyword-web','fieldcadence','rivermind-poker-web','rivermind-poker-voice','hollerkey-web','hollerkey-voice','feltprep-api','fileferry-web','umami'].map(id=>({id,unit:id+'.service',group:'Application services'})),
+ // no public HTTP health route, so its unit is its evidence). Day by Word
+ // moved from Docker Compose to a host unit on 2026-11-21.
+ ...['dunamismax','graceandfootnotes','imagingservices','xrayservice-web','vincentsawyer-web','cfromthegroundup','daybyword-web','rivermind-poker-web','rivermind-poker-voice','hollerkey-web','hollerkey-voice','feltprep-api','fileferry-web','umami'].map(id=>({id,unit:id+'.service',group:'Application services'})),
  // While a scheduled run executes, its own unit is activating; this check reads the
  // previous run's completion record instead, so it can report a run that failed.
  {id:'collector-run',unit:'status-dunamismax-collector.service',group:'Application services',oneShot:true,maxAgeMinutes:15,previousRun:true},
@@ -59,12 +58,12 @@ export const units:UnitTarget[] = [
 ];
 // Where each deployed site keeps its serving release. The git probe reads only its
 // REVISION file, to say what is deployed beside what the working checkout holds.
-const releases:Record<string,string> = {'dunamismax-com':'/srv/www/dunamismax.com','status-dunamismax':'/srv/www/status.dunamismax.com','xrayservice':'/srv/www/xrayservice.net','graceandfootnotes-com':'/srv/www/graceandfootnotes.com','imagingservices':'/srv/www/demo.xrayservice.net','c-from-the-ground-up':'/srv/www/cfromthegroundup.com','daybyword':'/srv/www/daybyword.com','rivermind-poker':'/srv/rivermindpoker.com','hollerkey':'/srv/hollerkey.com','feltprep':'/srv/feltprep.com','fileferry':'/srv/fileferry.app','vincentsawyer-org':'/srv/www/vincentsawyer.org','fieldcadence':'/srv/www/fieldcadence.app'};
+const releases:Record<string,string> = {'dunamismax-com':'/srv/www/dunamismax.com','status-dunamismax':'/srv/www/status.dunamismax.com','xrayservice':'/srv/www/xrayservice.net','graceandfootnotes-com':'/srv/www/graceandfootnotes.com','imagingservices':'/srv/www/demo.xrayservice.net','c-from-the-ground-up':'/srv/www/cfromthegroundup.com','daybyword':'/srv/www/daybyword.com','rivermind-poker':'/srv/rivermindpoker.com','hollerkey':'/srv/hollerkey.com','feltprep':'/srv/feltprep.com','fileferry':'/srv/fileferry.app','vincentsawyer-org':'/srv/www/vincentsawyer.org'};
 export const projects=(root:string):ProjectTarget[] => [
  {id:'dunamismax-com',repo:'dunamismax.com',url:'https://dunamismax.com'}, {id:'mtg-card-bot',repo:'mtg-card-bot',url:null}, {id:'status-dunamismax',repo:'status.dunamismax',url:'https://status.dunamismax.com'},{id:'xrayservice',repo:'xrayservice',url:'https://xrayservice.net'}
 ,{id:'graceandfootnotes-com',repo:'graceandfootnotes.com',url:'https://graceandfootnotes.com'},{id:'imagingservices',repo:'imagingservices',url:'https://demo.xrayservice.net'}
 ,{id:'c-from-the-ground-up',repo:'c-from-the-ground-up',url:'https://cfromthegroundup.com'}
 ,{id:'daybyword',repo:'daybyword',url:'https://daybyword.com'},{id:'rivermind-poker',repo:'rivermind-poker',url:'https://rivermindpoker.com'},{id:'vincentsawyer-org',repo:'vincentsawyer.org',url:'https://vincentsawyer.org'}
 ,{id:'hollerkey',repo:'hollerkey',url:'https://hollerkey.com'},{id:'feltprep',repo:'feltprep',url:'https://feltprep.com'},{id:'fileferry',repo:'fileferry',url:'https://fileferry.app'}
-,{id:'ubuntu-vm-backup',repo:'ubuntu-vm-backup',url:null},{id:'fieldcadence',repo:'fieldcadence',url:'https://fieldcadence.app'}
+,{id:'ubuntu-vm-backup',repo:'ubuntu-vm-backup',url:null}
 ].map(p=>({...p,path:root+'/'+p.repo,...(releases[p.id]?{release:releases[p.id]+'/current'}:{})}));

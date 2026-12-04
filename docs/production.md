@@ -163,14 +163,9 @@ Docker, Caddy, access services, DDNS and its timer, RustDesk's three TCP
 listeners, cleanup, installer builder, backup and restore-check jobs and timers,
 and the repositories behind them. The inventory was last reconciled
 against the host's running units, timers, Caddy sites, containers and listening
-ports on 2026-12-03. Day by Word (`daybyword-web.service`) and Field Cadence
-(`fieldcadence.service`) have been host units on the host PostgreSQL cluster
-since 2026-11-21: each has a unit check, and each is probed through `/healthz`,
-which must report both the app and its database as `ok`, so the check exercises
-the database. Day by Word also has its backup and monthly restore-check jobs.
-Field Cadence has no jobs timer or backup job of its own yet (the host's daily
-backup covers its database and release); add those units to the inventory when
-they are installed. RiverMind Poker's table voice is its own unit,
+ports on 2026-12-04. The collector checks the Day by Word service and its
+/healthz response, which must report that the app and its database are healthy.
+It also checks the backup and monthly restore-check jobs. RiverMind Poker's table voice is its own unit,
 `rivermind-poker-voice.service`; its health route listens on loopback only, so
 the unit check is its evidence. HollerKey is checked through the web and voice
 units, the web `/healthz` database response, and certificates for the apex and

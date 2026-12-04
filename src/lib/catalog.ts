@@ -43,8 +43,6 @@ export const properties: Property[] = [
     primary: 'xrayservice-net', checks: ['xrayservice-installer', 'xrayservice-data', cert('xrayservice.net'), cert('www.xrayservice.net'), cert('data.xrayservice.net'), 'xrayservice-web'], projects: ['xrayservice'] },
   { id: 'imagingservices', name: 'Imaging Services', url: 'https://demo.xrayservice.net', summary: 'Digital x-ray sales and service site (demo)',
     primary: 'imagingservices-demo', checks: [cert('demo.xrayservice.net'), 'imagingservices'], projects: ['imagingservices'] },
-  { id: 'fieldcadence', name: 'Field Cadence', url: 'https://fieldcadence.app', summary: 'Field service software for x-ray and imaging dealers',
-    primary: 'fieldcadence-app', checks: [cert('fieldcadence.app'), cert('www.fieldcadence.app'), 'fieldcadence'], projects: ['fieldcadence'] },
   { id: 'status', name: 'Dunamis Status', url: 'https://status.dunamismax.com', summary: 'This status page',
     primary: 'status-dunamismax-com', checks: [cert('status.dunamismax.com'), 'status-dunamismax-web', 'status-dunamismax-collector', 'collector-run', ...job('status-dunamismax-backup')], projects: ['status-dunamismax'] },
   { id: 'mtg-card-bot', name: 'MTG card bot', url: null, summary: 'Discord bot for Magic: The Gathering card lookups',
